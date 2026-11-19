@@ -45,8 +45,17 @@ function risk(t,h,dur){dur=dur||t.dur;const f=tourF(t);const parts=[];
   // A closed/impassable access road (Vegagerðin) overrides the weather for the next 24 h.
   const rb=ROADS&&ROADS.blocked&&ROADS.blocked[t.id];
   if(rb&&h<NOW+24){out.road=rb;out.cancel=Math.max(out.cancel,.9);out.go=Math.min(out.go,.05);out.change=Math.min(out.change,.05)}
+  // An official warning (Veðurstofa, CAP) covering the meeting point during the trip: red acts like a closed road,
+  // orange lifts the cancel chance to at least 60 %. Yellow is shown but does not change the numbers.
+  const wl=WARN&&WARN.byTour&&WARN.byTour[t.id];
+  if(wl&&wl.length){const a=hDate(h).getTime(),b=hDate(h+dur).getTime();
+    const hit=wl.filter(w=>(!w.onset||Date.parse(w.onset)<b)&&(!w.expires||Date.parse(w.expires)>a)).sort((x,y)=>WRANK[y.colour]-WRANK[x.colour])[0];
+    if(hit){out.warning=hit;
+      if(hit.colour==="red"){out.cancel=Math.max(out.cancel,.9);out.go=Math.min(out.go,.05);out.change=1-out.cancel-out.go}
+      else if(hit.colour==="orange"&&out.cancel<.6){out.cancel=.6;out.go=Math.min(out.go,.25);out.change=1-out.cancel-out.go}}}
   out.status=out.cancel>=.5?"cancel":(out.cancel>=.2||out.change>=.3?"change":"go");return out;}
 
+const WRANK={yellow:1,orange:2,red:3};
 const STAT={go:"Fer fram",change:"Breyting líkleg",cancel:"Aflýsing líkleg"};
 const COL={go:"var(--go)",change:"var(--change)",cancel:"var(--cancel)"};
 // Decision 6 h before departure, or 18:00 the evening before for morning departures

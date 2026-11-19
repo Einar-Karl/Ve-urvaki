@@ -18,7 +18,7 @@ npm run demo          # force demo data (presenting without internet)
 npm run check         # ping every data source and print the result
 npm run train         # learn per-tour cancellation thresholds from recorded decisions
 npm run report        # shadow-mode scorecard: model vs. duty managers
-npm test              # 62 tests
+npm test              # 68 tests
 npm run openapi       # regenerate docs/openapi.json
 docker compose up -d --build   # production-style run (see .env.example)
 ```
@@ -45,6 +45,8 @@ Opening `index.html` directly (no server) still works with the built-in syntheti
 | Integration API v1 | Built: scoped keys, OpenAPI 3.1, signed webhooks with retries, idempotency, rate limits ([docs/INTEGRATION.md](docs/INTEGRATION.md)) |
 | Waves, history (30 d), aurora Kp, station readings | Live (Open-Meteo Marine/ERA5, NOAA, Icelandic Met Office, Vegagerðin stations) |
 | Road closures | Live from Vegagerðin (no key); a closed linked road forces "cancel" |
+| Official warnings | CAP 1.2 connector built; orange/red warnings over a meeting point raise the cancel chance. Needs `WARNINGS_CAP_URL` (feed to confirm with the Met Office) |
+| Daylight | Sunrise, sunset and hours of the trip in the dark, per meeting point |
 | Guest flow (rebook / other tour / voucher / refund) | Built; EN/DE/IS; SMS via Twilio, email via Resend; **dry-run until `MESSAGING_MODE=live`** |
 | Admin page, partner API keys | Built |
 | Cameras | Built: link-outs to public cameras (Vegagerðin, Met Office) and a safe snapshot relay for **your own** cameras ([docs/CAMERAS.md](docs/CAMERAS.md)). No open-licence Icelandic camera feed was found to embed |

@@ -24,6 +24,7 @@ import { checkAll } from './services/health.js';
 import { append, read, toCsvEU, KINDS } from './services/ingest.js';
 import { getBookings } from './services/bookings.js';
 import { getRoads } from './services/roads.js';
+import { getWarnings } from './services/warnings.js';
 import { getObservations } from './services/observations.js';
 import { publicList as camerasPublic, snapshot as cameraSnapshot } from './services/cameras.js';
 import { loadModel } from './services/model.js';
@@ -116,6 +117,7 @@ export const handler = async (req, res) => {
         if (!c) throw new Error('no connector provides "aurora"');
         return send(res, 200, { source: c.id, attribution: c.attribution, series: await memo('aurora', 30 * 60e3, () => c.aurora()) });
       }
+      if (p === '/api/warnings') return send(res, 200, await getWarnings({ tours: siteSet().tours }));
       if (p === '/api/roads') { const { sections, ...slim } = await getRoads({ tours: siteSet().tours }); return send(res, 200, slim); }
       const m = p.match(/^\/api\/ingest\/(\w+?)(\.csv)?$/);
       if (m && KINDS.includes(m[1])) {

@@ -16,7 +16,7 @@ run `npm run check` on the production server first (step 7 of [SETUP-ARCTIC.md](
 | Open-Meteo Marine | Wave height (boat and snorkel tours) | ~5–25 km | Built | Same key |
 | Open-Meteo ERA5 archive | 30-day history for thresholds | ~25 km | Built | Same key |
 | **Veðurstofa Íslands (IMO) forecasts** | Official Icelandic HARMONIE (2.5 km) and text warnings | 2.5 km | **Not built** | Ask IMO for terms and the XML/JSON forecast feed; add as a connector (see [ADDONS.md](ADDONS.md)) |
-| IMO warnings (yellow/orange/red, CAP) | Official weather warnings per area | Area | **Not built** | Highest-value next connector: a red or orange warning should force "cancel" the way a closed road does |
+| Official warnings (yellow/orange/red, CAP 1.2) | Warning areas as polygons, matched to each meeting point | Area | **Built** | Set `WARNINGS_CAP_URL` once the Icelandic Met Office (or MeteoAlarm) confirms the feed URL and terms. Orange → at least 60 % cancel, red → 90 %, yellow shown only |
 
 **How precision works today.** Every tour is forecast at its **own meeting point** (not the region). Sources are
 averaged; their disagreement (`sourceSpread`) widens the stated uncertainty. Visibility is the **lowest**
@@ -70,12 +70,11 @@ a handful of duty managers stays inside the free tier; check the current price l
 
 | Condition | Likely source | Why it matters |
 |---|---|---|
-| Official weather warnings (CAP) | IMO | Legal and insurance weight; should override the model |
 | Avalanche danger | IMO avalanche forecasts (regional danger levels) | Glacier, ice cave and snowmobile tours |
 | Earthquakes and volcanic activity | IMO earthquake lists and aviation colour codes | Katla/Mýrdalsjökull tours and the Reykjanes peninsula |
 | River discharge and glacial floods (jökulhlaup) | IMO hydrology stations | River crossings (super-jeep, rafting) |
 | Sea ice and sea-surface temperature | IMO / Copernicus Marine | Whale watching, snorkelling in Silfra (water temperature is stable) |
-| Daylight and twilight | Calculated locally | Winter hikes and aurora tours; no external source needed |
+| Daylight and twilight | Calculated locally (**built**: sunrise, sunset, civil twilight, hours of the trip in the dark) | Winter hikes and aurora tours |
 | Aurora cloud cover | Already from the weather models + NOAA Kp | Built |
 
 Each one is a connector file in `server/connectors/` plus a risk factor. Terms of use must be confirmed with each

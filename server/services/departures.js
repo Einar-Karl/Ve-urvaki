@@ -21,7 +21,7 @@ export async function upcomingDepartures({ days = 3 } = {}) {
     const R = ctx ? ctx.riskAt(t.id, iso) : null;
     const gs = listGuests({ tourId: t.id, departure: iso });
     const cs = cases.listCases({ tourId: t.id, departure: iso });
-    out.push({ tourId: t.id, tourName: t.name, departure: iso, cancel: R ? R.cancel : null, status: R ? R.status : null, road: R && R.road ? R.road : null,
+    out.push({ tourId: t.id, tourName: t.name, departure: iso, cancel: R ? R.cancel : null, status: R ? R.status : null, road: R && R.road ? R.road : null, warning: R && R.warning ? R.warning : null,
       reason: R ? cases.reasonFrom(R, ctx.factors(t.id)) : null, bookedPax: pax.get(`${t.id}|${iso}`) ?? null,
       guests: gs.length, guestPax: gs.reduce((s, g) => s + g.pax, 0), reachable: gs.filter(g => g.email || g.phone).length,
       cases: cs.length, casesSent: cs.filter(c => c.state !== 'prepared').length, deadline: cases.decisionDeadline(iso) });

@@ -5,13 +5,13 @@ import { readFileSync } from 'node:fs';
 
 const SRC = ['data', 'model', 'live'].map(f => readFileSync(new URL(`../../src/${f}.js`, import.meta.url), 'utf8'));
 
-export function makeRisk({ forecast, tours, warnings = [], model = null, roads = null }) {
+export function makeRisk({ forecast, tours, warnings = [], model = null, roads = null, alerts = null }) {
   const ctx = vm.createContext({ Math, Date, Object, Array, JSON, Number, String, Map, Set, console });
   for (const code of SRC) vm.runInContext(code, ctx, { timeout: 2000 });
   ctx.__tours = JSON.parse(JSON.stringify({ tours, warnings, demo: false }));
   ctx.__fc = JSON.parse(JSON.stringify({ start: forecast.start, nowHour: forecast.nowHour, regions: forecast.regions }));
-  ctx.__model = model; ctx.__roads = roads;
-  vm.runInContext(`applyTours(__tours); START=new Date(__fc.start); NOW=__fc.nowHour; LIVE=__fc.regions; MODEL=__model; applyModel(); ROADS=__roads;`, ctx);
+  ctx.__model = model; ctx.__roads = roads; ctx.__warn = alerts;
+  vm.runInContext(`applyTours(__tours); START=new Date(__fc.start); NOW=__fc.nowHour; LIVE=__fc.regions; MODEL=__model; applyModel(); ROADS=__roads; WARN=__warn;`, ctx);
   const startMs = Date.parse(forecast.start);
   const hours = Math.min(...Object.values(forecast.regions).map(a => a.length));
   const run = (code, vars) => { Object.assign(ctx, vars); return JSON.parse(vm.runInContext(code, ctx, { timeout: 2000 })); };

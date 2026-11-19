@@ -13,6 +13,8 @@ import { getForecast } from './services/forecast.js';
 import { getObservations } from './services/observations.js';
 import { getRoads } from './services/roads.js';
 import { getGrid } from './services/grid.js';
+import { getWarnings, matchTours } from './services/warnings.js';
+import { daylight } from './lib/sun.js';
 import { makeRisk } from './services/risk.js';
 import { getRiskContext } from './services/riskctx.js';
 import { loadModel } from './services/model.js';
@@ -72,8 +74,11 @@ async function conditions(lat, lon, hours) {
   let observation = null;
   try { const o = await getObservations({ sites: site }); observation = o.regions.pt || null; } catch { /* optional */ }
   const cameras = camerasPublic().filter(c => Number.isFinite(c.lat)).map(c => ({ ...c, distanceKm: Math.round(haversineKm({ lat, lon }, c)) })).filter(c => c.distanceKm <= 30).sort((a, b) => a.distanceKm - b.distanceKm);
+  let warnings = [];
+  try { const w = await getWarnings(); if (w.configured) warnings = (matchTours(w.alerts, [{ id: 'pt', lat, lon }]).pt || []); } catch { /* optional */ }
+  const days = [...new Set(hourly.map(x => x.time.slice(0, 10)))].map(d => ({ date: d, ...daylight(lat, lon, Date.parse(d + 'T12:00:00Z')) }));
   return {
-    location: { lat, lon, region, regionName: REGIONS[region]?.name }, mode: fc.mode, forecastGeneratedAt: fc.generatedAt,
+    location: { lat, lon, region, regionName: REGIONS[region]?.name }, mode: fc.mode, forecastGeneratedAt: fc.generatedAt, warnings, daylight: days,
     pointForecast: !!fc.regions.pt, sources: (fc.sources || []).map(s => ({ id: s.id, label: s.label, ok: s.ok })),
     hourly, observation, cameras, attribution: [...new Set((fc.sources || []).filter(s => s.ok && s.attribution).map(s => s.attribution))],
   };
@@ -100,18 +105,20 @@ async function pointRisk(b) {
     ...(b.limits ? { limits: b.limits } : {}), ...(b.marine ? { marine: b.marine } : {}) };
   const sites = { 'tour:adhoc': { lat, lon, ...(b.marine ? { marine: b.marine } : {}) } };
   const forecast = await getForecast({ sites });
-  const R = makeRisk({ forecast, tours: [tour] }).riskAt('adhoc', start.toISOString());
+  let alerts = null;
+  try { const w = await getWarnings(); if (w.configured) alerts = { byTour: matchTours(w.alerts, [tour]) }; } catch { /* optional */ }
+  const R = makeRisk({ forecast, tours: [tour], alerts }).riskAt('adhoc', start.toISOString());
   if (!R) throw new Problem(422, 'Outside forecast window', 'start must be between now and ~72 hours ahead');
   return shapeRisk(R, { activity: b.activity, location: { lat, lon }, start: start.toISOString(), durationHours: dur, mode: forecast.mode, thresholds: b.limits ? 'custom limits' : 'activity defaults' });
 }
 const shapeRisk = (R, meta) => ({
   ...meta, status: R.status, probabilities: { go: round3(R.go), change: round3(R.change), cancel: round3(R.cancel) }, uncertainty: round3(R.unc),
   drivers: R.parts.map(p => ({ factor: FL[p.k]?.[0] || p.k, maxDuringTrip: p.v, unit: FL[p.k]?.[1] || '', riskStartsAt: p.lo, usuallyCancelledAt: p.hi, weight: round3(p.r) })),
-  roadClosed: R.road || null, disclaimer: 'Decision support only. A person must make the final safety decision.',
+  roadClosed: R.road || null, officialWarning: R.warning || null, disclaimer: 'Decision support only. A person must make the final safety decision.',
 });
 const round3 = x => Math.round(x * 1000) / 1000;
 
-const publicDeparture = d => ({ tourId: d.tourId, tourName: d.tourName, departure: d.departure, status: d.status, cancelProbability: d.cancel == null ? null : round3(d.cancel), roadClosed: d.road, reason: d.reason, decideBy: d.deadline, bookedPax: d.bookedPax, guestsOnFile: d.guests });
+const publicDeparture = d => ({ tourId: d.tourId, tourName: d.tourName, departure: d.departure, status: d.status, cancelProbability: d.cancel == null ? null : round3(d.cancel), roadClosed: d.road, officialWarning: d.warning || null, reason: d.reason, decideBy: d.deadline, bookedPax: d.bookedPax, guestsOnFile: d.guests });
 
 // ---------------------------------------------------------------- router
 export async function v1Routes({ req, res, p, url, send, json }) {
@@ -164,6 +171,7 @@ export async function v1Routes({ req, res, p, url, send, json }) {
       return ok(resp, 202);
     }
     if (p === '/api/v1/cameras' && M === 'GET') return ok(camerasPublic());
+    if (p === '/api/v1/warnings' && M === 'GET') return ok(await getWarnings({ tours: readTours().tours }));
     if (p === '/api/v1/roads' && M === 'GET') { const { sections, ...slim } = await getRoads({ tours: readTours().tours }); return ok(slim); }
     if (p === '/api/v1/grid' && M === 'GET') return ok(await getGrid());
     if (p === '/api/v1/model' && M === 'GET') return ok(loadModel());

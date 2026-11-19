@@ -49,11 +49,12 @@ that stays in the admin page.
 |---|---|---|
 | `GET /api/v1` | none | Service index and version |
 | `GET /openapi.json` | none | The contract |
-| `GET /conditions?lat=&lon=&hours=48` | read | Hourly gusts, wind, direction, rain, cloud, temperature, **visibility (km)**, waves, model spread; latest station reading; cameras within 30 km |
+| `GET /conditions?lat=&lon=&hours=48` | read | Hourly gusts, wind, direction, rain, cloud, temperature, **visibility (km)**, waves, model spread; latest station reading; official warnings; sunrise/sunset per day; cameras within 30 km |
 | `POST /risk` | read | Risk for **any point and activity** `{activity, lat, lon, start, durationHours, limits?, marine?}` or for a **configured tour** `{tourId, departure}` |
 | `GET /departures?days=3` | read | Your departures with status, cancel probability, decide-by time, booked seats |
 | `GET` / `PUT /tours` | tours | Read or upsert tours (meeting point, type, departures, limits, linked roads) |
 | `POST /bookings` · `/guests` · `/outcomes` · `/events` | ingest | Push data in (one object or an array; idempotent) |
+| `GET /warnings` | read | Official yellow/orange/red warnings and the tours they cover |
 | `GET /cameras` · `/roads` · `/grid` · `/model` | read | Cameras with positions, road situations, national wind grid, learned thresholds |
 | `GET/POST /webhooks`, `DELETE/PUT /webhooks/{id}`, `POST /webhooks/{id}/test`, `GET /webhooks/{id}/deliveries` | webhooks | Manage subscriptions |
 

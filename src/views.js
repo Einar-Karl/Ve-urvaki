@@ -147,7 +147,7 @@ function drawDetail(all){
   const el=document.getElementById("brottfor");
   el.innerHTML=`
    <div class="ph"><div><h2>${t.name}</h2><span class="s">${dayLbl(d.h)} · kl. ${hhmm(d.h)}–${hhmm(d.h+t.dur)} · ${TYPES[t.type].n} · ${REG[t.r].n} · ${d.pax}/${capOf(d)} sæti bókuð</span></div>
-     <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="pill p-${R.status}">${STAT[R.status]}</span>${R.road?`<span class="pill p-cancel" title="${esc(R.road.join(", "))}">Vegur lokaður</span>`:""}<span class="pill" style="background:var(--sunk);color:var(--muted)">Ákvörðunarfrestur ${dayLbl(deadline(d.h))} ${hhmm(deadline(d.h))}</span></div></div>
+     <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="pill p-${R.status}">${STAT[R.status]}</span>${R.road?`<span class="pill p-cancel" title="${esc(R.road.join(", "))}">Vegur lokaður</span>`:""}${R.warning?`<span class="pill warn-${R.warning.colour}" title="${esc(R.warning.headline||R.warning.event||"")}">${WLAB[R.warning.colour]}</span>`:""}<span class="pill" style="background:var(--sunk);color:var(--muted)">Ákvörðunarfrestur ${dayLbl(deadline(d.h))} ${hhmm(deadline(d.h))}</span></div></div>
    <div class="detail">
     <div class="dsec">
       <div><h3>Líkur á útkomu</h3>
@@ -214,6 +214,8 @@ function drawStatus(){
   $("attr").textContent=att.length?"Gagnaheimildir: "+[...new Set(att)].join(" · "):"";
 }
 
+const WLAB={yellow:"Gul viðvörun",orange:"Appelsínugul viðvörun",red:"Rauð viðvörun"};
+const fmtUtc=s=>{const x=new Date(s);return `${dayLbl(Math.round((x-START)/3600e3))} ${String(x.getUTCHours()).padStart(2,"0")}:${String(x.getUTCMinutes()).padStart(2,"0")}`};
 function extraNotes(d){
   const out=[],t=d.t;
   const o=OBS&&(OBS[siteOf(t)]||OBS[t.r]);
@@ -222,6 +224,14 @@ function extraNotes(d){
     const at=hDate(d.h).getTime();const k=KP.reduce((b,x)=>Math.abs(new Date(x.t)-at)<Math.abs(new Date(b.t)-at)?x:b);
     if(Math.abs(new Date(k.t)-at)<=6*3600e3)out.push(`Kp-gildi nálægt brottför: ${String(k.kp).replace(".",",")} (NOAA).`);
   }
+  const wl=WARN&&WARN.byTour&&WARN.byTour[t.id];
+  if(wl&&wl.length){const a=hDate(d.h).getTime(),b=hDate(d.h+t.dur).getTime();
+    wl.filter(w=>(!w.onset||Date.parse(w.onset)<b)&&(!w.expires||Date.parse(w.expires)>a)).forEach(w=>
+      out.push(`<b>${WLAB[w.colour]} (Veðurstofan)</b>: ${esc(w.headline||w.event||"")}${w.expires?" · gildir til "+esc(fmtUtc(w.expires)):""}.`))}
+  const ll=t.ll||[];if(typeof sunTimes==="function"&&ll.length===2){const a=hDate(d.h).getTime(),b=hDate(d.h+t.dur).getTime(),s=sunTimes(ll[1],ll[0],a),L=lightDuring(ll[1],ll[0],a,b);
+    const hm=x=>x==null?"–":new Date(x).toISOString().slice(11,16);
+    out.push(s.polar==="day"?"Birta: sól sest ekki þennan dag.":s.polar==="night"&&s.dawn==null?"Birta: myrkur allan daginn.":
+      `Birta: sólarupprás ${hm(s.rise)}, sólsetur ${hm(s.set)}${L.dark>0?` · ${String(L.dark).replace(".",",")} klst. af ferðinni í myrkri`:L.twilight>0?` · ${String(L.twilight).replace(".",",")} klst. í ljósaskiptum`:" · öll ferðin í dagsbirtu"}.`)}
   const rd=ROADS&&ROADS.byTour&&ROADS.byTour[t.id];
   if(rd&&rd.length){const bad=rd.filter(r=>r.state==="closed");
     out.push(bad.length?`Vegagerðin: ${bad.map(r=>esc(r.name)+(r.desc?" · "+esc(r.desc):"")).join("; ")}.`:`Vegagerðin: vegir tengdir ferðinni eru opnir (${rd.length}).`)}
