@@ -37,7 +37,10 @@ import { guestRoutes, partnerRoutes, adminRoutes, limited } from './routes.js';
 import * as users from './services/users.js';
 import { v1Routes } from './api-v1.js';
 import { getSettings, mapConfig } from './lib/settings.js';
-import { upsertGuests, scheduleRetention } from './services/guests.js';
+import { upsertGuests, scheduleRetention, purgeExpired } from './services/guests.js';
+import * as remote from './lib/remote.js';
+import { train } from './services/train.js';
+import { safeEq } from './lib/tokens.js';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const PUBLIC = ['index.html', 'admin.html', 'guest.html', 'src', 'fixtures', 'docs'];
@@ -80,13 +83,30 @@ async function body(req, limit = 1e6) {
   return JSON.parse(Buffer.concat(chunks).toString() || 'null');
 }
 
+// Vercel Cron (vercel.json → /api/cron/nightly, 03:30 UTC) replaces the timers a long-running server has:
+// guest-data retention and threshold training. Vercel sends "Authorization: Bearer <CRON_SECRET>".
+async function nightly(req, res) {
+  const secret = process.env.CRON_SECRET;
+  if (!secret || !safeEq(String(req.headers.authorization || ''), `Bearer ${secret}`)) return send(res, 401, { error: 'cron secret required' });
+  const out = {};
+  try { out.retention = purgeExpired(); } catch (e) { out.retention = { error: e.message }; }
+  if (process.env.AUTO_TRAIN !== '0') {
+    try { const r = await train(); out.train = { samples: r.model.samples, learned: Object.values(r.model.tours).filter(t => t.status === 'learned').length }; }
+    catch (e) { out.train = { error: e.message }; }
+  }
+  return send(res, 200, { ok: true, ...out });
+}
+
 // The request handler is exported on its own so Vercel can call it as a function (api/index.js);
-// createServer() wraps it for local use and Docker.
-export const handler = async (req, res) => {
+// createServer() wraps it for local use and Docker. withSync() pulls Supabase changes before each request
+// and saves this request's changes before the response is finished (only when Supabase storage is on).
+const STATIC = /^\/(healthz$|src\/|fixtures\/|docs\/)/;
+export const handler = remote.withSync(async (req, res) => {
     const url = new URL(req.url, 'http://x');
     const p = url.pathname, mode = url.searchParams.get('mode') || process.env.DATA_MODE || 'auto';
     try {
       if (p === '/healthz') return send(res, 200, { ok: true, uptimeS: Math.round(process.uptime()) });
+      if (p === '/api/cron/nightly') return nightly(req, res);
       if ((p === '/login' || p === '/signup') && req.method === 'GET') return send(res, 200, await readFile(join(ROOT, `${p.slice(1)}.html`)), 'text/html; charset=utf-8');
       if (p === '/api/setup' && req.method === 'GET') {
         const backend = users.backend();
@@ -177,11 +197,14 @@ export const handler = async (req, res) => {
     } catch (e) {
       fail(res, e, e instanceof HttpError ? e.code : e instanceof SyntaxError ? 400 : 502);
     }
-};
+}, { skip: req => STATIC.test(new URL(req.url, 'http://x').pathname) });
 export const createServer = () => http.createServer(handler);
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const port = +process.env.PORT || 8080;
+  await remote.sync();
+  if (remote.enabled()) console.log(`Storage: Supabase (vv_records)${remote.status().lastError ? ` — NOT reachable yet: ${remote.status().lastError}` : ''}`);
+  remote.scheduleFlush();
   createServer().listen(port, () => {
     console.log(`Veðurvaki → http://localhost:${port}  (DATA_MODE=${process.env.DATA_MODE || 'auto'})`);
     scheduleRetention(); scheduleWebhooks(); scheduleWatcher();

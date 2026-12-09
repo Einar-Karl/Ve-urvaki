@@ -12,11 +12,11 @@
 // - Passwords: scrypt with a random salt. Never stored or logged in plain text.
 import crypto from 'node:crypto';
 import { col } from '../lib/store.js';
-import { fetchRaw } from '../lib/http.js';
+import * as supabase from '../lib/supabase.js';
 import { newId, safeEq } from '../lib/tokens.js';
 
 const env = k => process.env[k];
-export const backend = () => (env('SUPABASE_URL') && env('SUPABASE_SERVICE_ROLE_KEY') ? 'supabase' : 'local');
+export const backend = () => (supabase.configured() ? 'supabase' : 'local');
 export const ROLES = ['admin', 'dashboard'];
 export const STATUSES = ['active', 'pending', 'disabled'];
 
@@ -31,15 +31,7 @@ export async function verifyPassword(pw, stored) {
 
 // ---------- storage backends ----------
 const local = () => col('users');
-async function sb(method, path, body) {
-  const r = await fetchRaw(`${env('SUPABASE_URL').replace(/\/$/, '')}/rest/v1/${path}`, {
-    method, headers: { apikey: env('SUPABASE_SERVICE_ROLE_KEY'), Authorization: `Bearer ${env('SUPABASE_SERVICE_ROLE_KEY')}`, 'Content-Type': 'application/json', Prefer: 'return=representation' },
-    body: body ? JSON.stringify(body) : undefined,
-  });
-  const text = await r.text();
-  if (!r.ok) throw new Error(`Supabase ${r.status}: ${text.slice(0, 200)}${r.status === 404 ? ' (has docs/sql/users.sql been run?)' : ''}`);
-  return text ? JSON.parse(text) : null;
-}
+const sb = (method, path, body) => supabase.sb(method, path, body, { hint: 'has docs/sql/users.sql been run?' });
 const fromRow = r => r && ({ id: r.id, email: r.email, name: r.name || '', role: r.role, status: r.status, passwordHash: r.password_hash, createdAt: r.created_at, approvedBy: r.approved_by || null, lastLoginAt: r.last_login_at || null });
 const toRow = u => ({ id: u.id, email: u.email, name: u.name, role: u.role, status: u.status, password_hash: u.passwordHash, created_at: u.createdAt, approved_by: u.approvedBy, last_login_at: u.lastLoginAt });
 
