@@ -34,6 +34,7 @@ import { scheduleNightly } from './services/train.js';
 import { emit, scheduleWebhooks, processDue } from './services/webhooks.js';
 import { scheduleWatcher, maybeCheck } from './services/watcher.js';
 import { guestRoutes, partnerRoutes, adminRoutes, limited } from './routes.js';
+import * as users from './services/users.js';
 import { v1Routes } from './api-v1.js';
 import { getSettings, mapConfig } from './lib/settings.js';
 import { upsertGuests, scheduleRetention } from './services/guests.js';
@@ -86,24 +87,41 @@ export const handler = async (req, res) => {
     const p = url.pathname, mode = url.searchParams.get('mode') || process.env.DATA_MODE || 'auto';
     try {
       if (p === '/healthz') return send(res, 200, { ok: true, uptimeS: Math.round(process.uptime()) });
-      if (process.env.VERCEL && !process.env.DASHBOARD_PASSWORD && !process.env.ADMIN_PASSWORD && !isPublicPath(p))
-        return send(res, 503, { error: 'Locked: set DASHBOARD_PASSWORD (and ADMIN_PASSWORD) in the Vercel project settings, then redeploy.' });
-      if (p === '/login' && req.method === 'GET') return send(res, 200, await readFile(join(ROOT, 'login.html')), 'text/html; charset=utf-8');
+      if ((p === '/login' || p === '/signup') && req.method === 'GET') return send(res, 200, await readFile(join(ROOT, `${p.slice(1)}.html`)), 'text/html; charset=utf-8');
+      if (p === '/api/setup' && req.method === 'GET') {
+        const backend = users.backend();
+        return send(res, 200, { needsSetup: await users.needsSetup(), storage: backend, persistent: backend === 'supabase' || !process.env.VERCEL, setupCodeConfigured: !!(process.env.SETUP_CODE || process.env.ADMIN_PASSWORD || process.env.DASHBOARD_PASSWORD) });
+      }
+      if (p === '/api/signup' && req.method === 'POST') {
+        if (!String(req.headers['content-type'] || '').includes('application/json')) return send(res, 415, { error: 'Content-Type must be application/json' });
+        const ip = String(req.headers['x-forwarded-for'] || req.socket?.remoteAddress || '').split(',')[0].trim();
+        if (limited(`signup:${ip}`, 5)) return send(res, 429, { error: 'Of margar tilraunir. Reyndu aftur eftir mínútu.' });
+        try {
+          const u = await users.signup(await jsonBody(req));
+          if (u.status === 'active') { const full = await users.getUser(u.id); res.setHeader('Set-Cookie', sessionCookie(makeSession(full.role, full.email, Date.now(), { uid: full.id, h: full.passwordHash.slice(-8) }))); }
+          return send(res, 200, { ok: true, user: u });
+        } catch (e) { return send(res, e.status || 500, { error: e.message }); }
+      }
       if (p === '/api/logout' && req.method === 'POST') { res.setHeader('Set-Cookie', sessionCookie('', 0)); return send(res, 200, { ok: true }); }
       if (p === '/api/login' && req.method === 'POST') {
         if (!String(req.headers['content-type'] || '').includes('application/json')) return send(res, 415, { error: 'Content-Type must be application/json' });
         const ip = String(req.headers['x-forwarded-for'] || req.socket?.remoteAddress || '').split(',')[0].trim();
         if (limited(`login:${ip}`, 10)) return send(res, 429, { error: 'Of margar tilraunir. Reyndu aftur eftir mínútu.' });
         const b = await jsonBody(req), role = checkLogin(b.user, b.password);
-        if (!role) return send(res, 401, { error: 'Rangt notandanafn eða lykilorð.' });
-        res.setHeader('Set-Cookie', sessionCookie(makeSession(role, String(b.user))));
-        return send(res, 200, { ok: true, role });
+        if (role) { res.setHeader('Set-Cookie', sessionCookie(makeSession(role, String(b.user)))); return send(res, 200, { ok: true, role }); }
+        try {
+          const u = await users.authenticate(b.user, b.password);
+          if (!u) return send(res, 401, { error: 'Rangt netfang/notandanafn eða lykilorð.' });
+          res.setHeader('Set-Cookie', sessionCookie(makeSession(u.role, u.email, Date.now(), { uid: u.id, h: u.passwordHash.slice(-8) })));
+          return send(res, 200, { ok: true, role: u.role });
+        } catch (e) { return send(res, e.status || 500, { error: e.message }); }
       }
-      const auth = checkAuth(req, p);
+      const auth = await checkAuth(req, p);
       if (!auth.ok) {
         // A person opening a page: send them to the login page. Programs keep getting 401 (+ Basic for scripts).
         const page = req.method === 'GET' && !p.startsWith('/api/') && !p.startsWith('/src/') && /text\/html/.test(req.headers.accept || '');
-        if (page) { res.writeHead(302, { Location: `/login?next=${encodeURIComponent(p + url.search)}`, 'Cache-Control': 'no-store', ...SEC }); return res.end(); }
+        if (page) { const first = process.env.VERCEL && !process.env.DASHBOARD_PASSWORD && !process.env.ADMIN_PASSWORD && await users.needsSetup().catch(() => false);
+          res.writeHead(302, { Location: `/${first ? 'signup' : 'login'}?next=${encodeURIComponent(p + url.search)}`, 'Cache-Control': 'no-store', ...SEC }); return res.end(); }
         if ((auth.status || 401) === 401) res.setHeader('WWW-Authenticate', `Basic realm="${auth.realm}", charset="UTF-8"`);
         return send(res, auth.status || 401, { error: auth.reason || 'authentication required' });
       }

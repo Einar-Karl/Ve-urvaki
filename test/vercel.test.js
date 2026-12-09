@@ -26,7 +26,7 @@ test('prepareRuntime: does nothing off Vercel; on Vercel points writable paths a
   assert.equal(readFileSync(join(tmp, 'run', 'config', 'tours.json'), 'utf8'), '{"demo":false,"tours":[]}');  // a warm instance keeps its edits
 });
 
-test('api/index.js: the real Vercel entry point works as a Node request handler, locked until a password exists', async () => {
+test('api/index.js: the real Vercel entry point works as a Node request handler, locked until a password or account exists', async () => {
   Object.assign(process.env, { VERCEL: '1', DATA_MODE: 'demo', STORE_DIR: `${tmp}/e/store/`, INGEST_DIR: `${tmp}/e/ingest/`, SETTINGS_FILE: `${tmp}/e/s.json`, POLICY_FILE: `${tmp}/e/p.json`, TOURS_FILE: `${tmp}/e/t.json`, MODEL_FILE: `${tmp}/e/m.json`, CAMERAS_FILE: `${tmp}/e/c.json` });
   mkdirSync(`${tmp}/e`, { recursive: true }); writeFileSync(process.env.TOURS_FILE, readFileSync(new URL('../config/tours.json', import.meta.url)));
   delete process.env.DASHBOARD_PASSWORD; delete process.env.ADMIN_PASSWORD;
@@ -35,8 +35,10 @@ test('api/index.js: the real Vercel entry point works as a Node request handler,
   const base = `http://127.0.0.1:${srv.address().port}`;
   try {
     assert.equal((await fetch(`${base}/healthz`)).status, 200);
-    const locked = await fetch(`${base}/`); assert.equal(locked.status, 503); assert.match((await locked.json()).error, /DASHBOARD_PASSWORD/);
-    assert.equal((await fetch(`${base}/api/admin/overview`)).status, 503);                // admin is never left open on the internet
+    const locked = await fetch(`${base}/`); assert.equal(locked.status, 401);
+    const toSignup = await fetch(`${base}/`, { headers: { accept: 'text/html' }, redirect: 'manual' });   // a fresh deployment asks for the first account
+    assert.equal(toSignup.status, 302); assert.match(toSignup.headers.get('location'), /^\/signup/);
+    assert.equal((await fetch(`${base}/api/admin/overview`)).status, 401);                // admin is never left open on the internet
     assert.equal((await fetch(`${base}/g/not-a-real-token`)).status, 200);                // guest pages stay reachable (token-protected)
     assert.equal((await fetch(`${base}/api/guest/not-a-real-token`)).status, 404);
     process.env.DASHBOARD_PASSWORD = 'pw';

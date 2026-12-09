@@ -187,6 +187,14 @@ export async function adminRoutes({ req, res, p, url, send, json }) {
       if (M === 'GET' && seg[2] === 'deliveries') return ok(wh.listDeliveries(seg[1]));
       return false;
     }
+    case 'users': {
+      const us = await import('./services/users.js');
+      const fail = e => bad(send, res, e.status || 500, e.message);
+      if (M === 'GET' && !seg[1]) return ok({ storage: us.backend(), persistent: us.backend() === 'supabase' || !process.env.VERCEL, me: who, users: (await us.allUsers()).map(us.publicUser) });
+      if (M === 'PUT' && seg[1]) { try { const u = await us.updateUser(decodeURIComponent(seg[1]), await json(req), who); cases.audit(who, 'user.update', { id: u.id, role: u.role, status: u.status }); return ok(u); } catch (e) { return fail(e); } }
+      if (M === 'DELETE' && seg[1]) { try { const r = await us.deleteUser(decodeURIComponent(seg[1])); cases.audit(who, 'user.delete', { id: seg[1] }); return r ? ok() : bad(send, res, 404, 'no such user'); } catch (e) { return fail(e); } }
+      return false;
+    }
     case 'testdata': {
       const td = await import('./services/testdata.js');
       if (M === 'GET') return ok(td.testStatus());

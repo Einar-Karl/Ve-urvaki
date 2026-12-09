@@ -7,16 +7,22 @@
 import crypto from 'node:crypto';
 import { safeEq } from './tokens.js';
 import { verifyKey } from '../services/keys.js';
+import { sessionUser, needsSetup } from '../services/users.js';
 
 const env = k => process.env[k];
-const PUBLIC = [/^\/healthz$/, /^\/login$/, /^\/api\/login$/, /^\/api\/logout$/, /^\/api\/v1\/?$/, /^\/api\/v1\/openapi\.json$/, /^\/g\/[\w-]+$/, /^\/guest\.html$/, /^\/src\/guest[\w.-]*$/, /^\/src\/shared[\w.-]*$/, /^\/api\/guest\//, /^\/favicon\.ico$/];
+const PUBLIC = [/^\/healthz$/, /^\/login$/, /^\/signup$/, /^\/api\/login$/, /^\/api\/logout$/, /^\/api\/signup$/, /^\/api\/setup$/, /^\/api\/v1\/?$/, /^\/api\/v1\/openapi\.json$/, /^\/g\/[\w-]+$/, /^\/guest\.html$/, /^\/src\/guest[\w.-]*$/, /^\/src\/shared[\w.-]*$/, /^\/api\/guest\//, /^\/favicon\.ico$/];
 const ADMIN = [/^\/admin(\.html)?$/, /^\/src\/admin[\w.-]*$/, /^\/api\/admin\//];
 
 // ---- Login session (cookie) for browsers: the login page posts user + password, the server sets a signed,
 // HttpOnly cookie. The signing key is derived from the passwords, so changing a password logs everyone out.
 export const COOKIE = 'vv_session';
 const SESSION_DAYS = 14;
-const sessionKey = () => crypto.createHash('sha256').update(`vv-session|${env('DASHBOARD_PASSWORD') || ''}|${env('ADMIN_PASSWORD') || ''}|${env('SESSION_SECRET') || ''}`).digest();
+// Without any server secret (local development) a random key is used: sessions then end when the server restarts.
+const DEV_KEY = crypto.randomBytes(32).toString('hex');
+const sessionKey = () => {
+  const parts = [env('SESSION_SECRET'), env('DASHBOARD_PASSWORD'), env('ADMIN_PASSWORD'), env('SUPABASE_SERVICE_ROLE_KEY')];
+  return crypto.createHash('sha256').update(`vv-session|${parts.some(Boolean) ? parts.map(x => x || '').join('|') : DEV_KEY}`).digest();
+};
 const sign = body => crypto.createHmac('sha256', sessionKey()).update(body).digest('base64url');
 
 // Which role do these credentials give? null = wrong.
@@ -26,13 +32,14 @@ export function login(user, pass) {
   if (dash && matches(c, env('DASHBOARD_USER') || 'arctic', dash)) return adm ? 'dashboard' : 'admin';   // no separate admin password: the dashboard login runs admin too
   return null;
 }
-export function makeSession(role, user, now = Date.now()) {
-  const body = Buffer.from(JSON.stringify({ r: role, u: user, e: now + SESSION_DAYS * 86400e3 })).toString('base64url');
+// extra: { uid, h } for user accounts (h = tail of the password hash, so a password change ends old sessions)
+export function makeSession(role, user, now = Date.now(), extra = {}) {
+  const body = Buffer.from(JSON.stringify({ r: role, u: user, e: now + SESSION_DAYS * 86400e3, ...extra })).toString('base64url');
   return `${body}.${sign(body)}`;
 }
 export function readSession(req, now = Date.now()) {
   const m = new RegExp(`(?:^|;\\s*)${COOKIE}=([\\w-]+\\.[\\w-]+)`).exec(req.headers.cookie || '');
-  if (!m || (!env('DASHBOARD_PASSWORD') && !env('ADMIN_PASSWORD'))) return null;
+  if (!m) return null;
   const [body, sig] = m[1].split('.');
   if (!safeEq(sig, sign(body))) return null;
   try { const v = JSON.parse(Buffer.from(body, 'base64url').toString()); return v.e > now ? v : null; } catch { return null; }
@@ -51,7 +58,7 @@ function basic(req) {
 }
 const matches = (c, user, pass) => c && pass != null && safeEq(c.user, user) && safeEq(c.pass, pass);
 
-export function check(req, p) {
+export async function check(req, p) {
   if (isPublic(p)) return { ok: true, who: 'public' };
 
   const key = req.headers['x-api-key'] || (/^Bearer\s+(vv_\S+)$/.exec(req.headers.authorization || '') || [])[1];
@@ -66,7 +73,11 @@ export function check(req, p) {
   }
 
   const dash = env('DASHBOARD_PASSWORD'), adm = env('ADMIN_PASSWORD');
-  const sess = readSession(req);
+  let sess = readSession(req);
+  if (sess && sess.uid) {          // a user account: re-check that it still exists, is active and has the same password
+    const u = await sessionUser(sess.uid);
+    sess = u && u.status === 'active' && String(u.passwordHash).slice(-8) === sess.h ? { ...sess, r: u.role, u: u.email } : null;
+  }
   if (sess) {
     if (!isAdminPath(p) || sess.r === 'admin') return { ok: true, who: `${sess.r === 'admin' ? 'admin' : 'user'}:${sess.u}`, role: sess.r === 'admin' && isAdminPath(p) ? 'admin' : 'dashboard', session: true };
     return { ok: false, realm: 'Veðurvaki Admin', status: 403, reason: 'this login cannot open the admin page; log in with the admin user' };
@@ -75,12 +86,15 @@ export function check(req, p) {
   const dashOk = () => dash && matches(c, env('DASHBOARD_USER') || 'arctic', dash);
   const admOk = () => adm && matches(c, env('ADMIN_USER') || 'admin', adm);
 
+  // Open (development) only when nothing at all is configured: no passwords, no accounts, not on Vercel.
+  const open = async () => !dash && !adm && !env('VERCEL') && await needsSetup().catch(() => false);
   if (isAdminPath(p)) {
     if (adm) return admOk() ? { ok: true, who: `admin:${c.user}`, role: 'admin' } : { ok: false, realm: 'Veðurvaki Admin' };
     if (dash) return dashOk() ? { ok: true, who: `admin:${c.user}`, role: 'admin' } : { ok: false, realm: 'Veðurvaki Admin' };
-    return { ok: true, who: 'dev', role: 'admin' };
+    return await open() ? { ok: true, who: 'dev', role: 'admin' } : { ok: false, realm: 'Veðurvaki Admin' };
   }
   if (!dash && !adm) {
+    if (!(await open())) return { ok: false, realm: 'Veðurvaki' };
     // development: open, except that INGEST_TOKEN still guards writes to the ingest API
     if (p.startsWith('/api/ingest/') && req.method === 'POST' && env('INGEST_TOKEN')) return { ok: false, realm: 'Veðurvaki', reason: 'invalid or missing x-api-key' };
     return { ok: true, who: 'dev', role: 'dashboard' };

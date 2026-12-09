@@ -33,20 +33,22 @@ button:hover{background:var(--accent-h)}button:disabled{opacity:.6;cursor:wait}
   <div class="logo"><svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><circle cx="11" cy="11" r="10" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M4 13c2.5-2 4.5-2 7 0s4.5 2 7 0M4 9c2.5-2 4.5-2 7 0s4.5 2 7 0" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>Veðurvaki</div>
   <form id="f">
     <h1>Innskráning</h1>
-    <p id="hint">Notaðu notandanafnið og lykilorðið sem eru stillt á þjóninum.</p>
+    <p id="hint">Skráðu þig inn með netfanginu þínu.</p>
     <div class="err" id="err" role="alert"></div>
-    <label>Notandanafn<input id="user" autocomplete="username" required autofocus></label>
+    <label>Netfang eða notandanafn<input id="user" autocomplete="username" required autofocus></label>
     <label>Lykilorð<input id="pass" type="password" autocomplete="current-password" required></label>
     <button id="go">Skrá inn</button>
+    <p style="text-align:center;font-size:13.5px">Ekki með aðgang? <a id="su" href="/signup" style="color:var(--accent)">Búa til aðgang</a></p>
   </form>
 </main>
 <script>
 (() => {
   const q = new URLSearchParams(location.search);
   const next = (q.get('next') || '/').startsWith('/') && !(q.get('next') || '').startsWith('//') ? (q.get('next') || '/') : '/';
-  if (/^\/admin/.test(next)) document.getElementById('hint').textContent = 'Admin-síðan: notaðu admin-notandann, eða mælaborðsnotandann ef ekkert admin-lykilorð er stillt.';
+  if (/^\/admin/.test(next)) document.getElementById('hint').textContent = 'Admin-síðan: skráðu þig inn með admin-aðgangi.';
   const err = document.getElementById('err'), btn = document.getElementById('go');
-  try { sessionStorage.removeItem('vv-relogin'); } catch (e) { /* ignore */ }
+  document.getElementById('su').href = '/signup?next=' + encodeURIComponent(next);
+  fetch('/api/setup').then(r => r.json()).then(x => { if (x.needsSetup) { const a = document.getElementById('su'); a.textContent = 'Búa til fyrsta admin-aðganginn'; document.getElementById('hint').textContent = 'Enginn aðgangur er til ennþá. Búðu til fyrsta admin-aðganginn, eða skráðu þig inn með lykilorðinu sem er stillt á þjóninum.'; } }).catch(() => {});
   document.getElementById('f').addEventListener('submit', async e => {
     e.preventDefault(); err.textContent = ''; btn.disabled = true;
     try {

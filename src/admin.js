@@ -283,6 +283,32 @@
     await load(); loadHooks().catch(() => {}); return wrap;
   }
 
+  // ---------------------------------------------------------------- Users (Notendur)
+  async function usersView() {
+    const wrap = h('div', { style: 'display:grid;gap:18px' });
+    const ST = { active: ['ok', 'virkur'], pending: ['warn', 'bíður samþykkis'], disabled: ['muted', 'óvirkur'] };
+    const load = async () => draw(await api('GET', '/users'));
+    const put = guard(async (u, patch, msg) => { await api('PUT', `/users/${encodeURIComponent(u.id)}`, patch); toast(msg); load(); });
+    const draw = d => {
+      const pending = d.users.filter(u => u.status === 'pending').length, signup = `${location.origin}/signup`;
+      wrap.replaceChildren(...[
+        !d.persistent ? h('div', { class: 'banner bad' }, h('div', {}, h('b', {}, 'Aðgangar geymast ekki varanlega'), h('p', {}, 'Á Vercel án gagnagrunns hverfa aðgangar þegar þjónninn endurræsist. Tengdu Supabase (SUPABASE_URL og SUPABASE_SERVICE_ROLE_KEY) og keyrðu docs/sql/users.sql. Á meðan virkar DASHBOARD_PASSWORD sem varaleið.'))) : null,
+        h('div', { class: 'banner' }, h('div', {}, h('b', {}, 'Bjóða fólki'), h('p', {}, 'Sendu þeim nýskráningarhlekkinn. Nýir aðgangar bíða þar til þú samþykkir þá hér. '), h('div', { class: 'row', style: 'margin-top:8px' }, h('span', { class: 'mono small' }, signup), h('button', { class: 'btn sm', onclick: () => { navigator.clipboard && navigator.clipboard.writeText(signup); toast('Hlekkur afritaður'); } }, 'Afrita')))),
+        panel('Notendur', `${d.users.length} aðgangar${pending ? ` · ${pending} bíða samþykkis` : ''} · geymsla: ${d.storage === 'supabase' ? 'Supabase' : 'staðbundin'}`, null,
+          table([{ h: 'Nafn', f: u => h('div', {}, h('b', {}, u.name || '–'), h('div', { class: 'small muted' }, u.email)) },
+            { h: 'Hlutverk', f: u => sel({ admin: 'Admin', dashboard: 'Mælaborð' }, u.role, { onchange: e => put(u, { role: e.target.value }, 'Hlutverki breytt') }) },
+            { h: 'Staða', f: u => pill(ST[u.status][0], ST[u.status][1]) },
+            { h: 'Stofnaður', f: u => dt(u.createdAt) }, { h: 'Síðast inn', f: u => dt(u.lastLoginAt) },
+            { h: '', f: u => h('div', { class: 'row' },
+              u.status !== 'active' ? h('button', { class: 'btn sm primary', onclick: () => put(u, { status: 'active' }, u.status === 'pending' ? 'Samþykkt' : 'Virkjað') }, u.status === 'pending' ? 'Samþykkja' : 'Virkja') : h('button', { class: 'btn sm', onclick: () => put(u, { status: 'disabled' }, 'Gert óvirkt') }, 'Gera óvirkan'),
+              h('button', { class: 'btn sm', onclick: () => { const pw = inp('', { type: 'password', minlength: 10, autocomplete: 'new-password' }); dialog(`Nýtt lykilorð · ${u.email}`, field('Nýtt lykilorð (minnst 10 stafir)', pw, 'Láttu viðkomandi vita af því á öruggan hátt. Eldri innskráningar hans renna út.'), [{ label: 'Hætta við', run: () => true }, { label: 'Vista', primary: true, run: guard(async () => { await api('PUT', `/users/${encodeURIComponent(u.id)}`, { password: pw.value }); toast('Lykilorð breytt'); }) }]); } }, 'Lykilorð'),
+              h('button', { class: 'btn sm danger', onclick: guard(async () => { if (!confirm(`Eyða aðgangi ${u.email}?`)) return; await api('DELETE', `/users/${encodeURIComponent(u.id)}`); toast('Eytt'); load(); }) }, 'Eyða')) }],
+            d.users, 'Enginn aðgangur ennþá. Búðu til þinn á /signup.')),
+      ].filter(Boolean));
+    };
+    await load(); return wrap;
+  }
+
   // ---------------------------------------------------------------- Activity
   async function activity() {
     let tab = 'outbox'; const wrap = h('div');
@@ -377,7 +403,7 @@
   }
 
   // ---------------------------------------------------------------- Router
-  const ROUTES = [['overview', 'Overview', overview, '◎'], ['notifications', 'Notifications', notifications, '✉'], ['requests', 'Guest requests', requests, '☑'], ['tours', 'Tours', tours, '⛰'], ['cameras', 'Cameras', cameras, '◉'], ['guests', 'Guests', guests, '☺'], ['connections', 'Connections', connections, '⇄'], ['model', 'Model', model, '∿'], ['settings', 'Settings', settings, '⚙'], ['partners', 'Partners & API', partners, '⌘'], ['activity', 'Activity', activity, '≡'], ['testlab', 'Prófun (test)', testlab, '⚗']];
+  const ROUTES = [['overview', 'Overview', overview, '◎'], ['notifications', 'Notifications', notifications, '✉'], ['requests', 'Guest requests', requests, '☑'], ['tours', 'Tours', tours, '⛰'], ['cameras', 'Cameras', cameras, '◉'], ['guests', 'Guests', guests, '☺'], ['connections', 'Connections', connections, '⇄'], ['model', 'Model', model, '∿'], ['settings', 'Settings', settings, '⚙'], ['partners', 'Partners & API', partners, '⌘'], ['activity', 'Activity', activity, '≡'], ['testlab', 'Prófun (test)', testlab, '⚗'], ['users', 'Notendur', usersView, '♙']];
   $('#nav').replaceChildren(...ROUTES.map(([id, label, , ico]) => h('a', { href: `#${id}`, 'data-id': id }, h('span', { 'aria-hidden': 'true' }, ico), label)));
   async function render() {
     const id = location.hash.slice(1) || 'overview', r = ROUTES.find(x => x[0] === id) || ROUTES[0];
@@ -388,5 +414,6 @@
     if (!overviewCache) api('GET', '/overview').then(o => { overviewCache = o; badge(o); }).catch(() => {});
   }
   $('#menu').addEventListener('click', () => $('#side').classList.toggle('open'));
+  $('#side').append(h('a', { class: 'back', href: '#', onclick: async e => { e.preventDefault(); await fetch('/api/logout', { method: 'POST' }); location.href = '/login'; } }, 'Skrá út'));
   window.addEventListener('hashchange', render); render();
 })();

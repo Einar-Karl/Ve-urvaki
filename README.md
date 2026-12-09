@@ -49,6 +49,7 @@ Opening `index.html` directly (no server) still works with the built-in syntheti
 | Daylight | Sunrise, sunset and hours of the trip in the dark, per meeting point |
 | Guest flow (rebook / other tour / voucher / refund) | Built; EN/DE/IS; SMS via Twilio, email via Resend; **dry-run until `MESSAGING_MODE=live`** |
 | Admin page, partner API keys | Built |
+| Logins | Login page and sign-up page (/signup). First account = admin (needs `SETUP_CODE`), later sign-ups wait for admin approval (admin → Notendur). Accounts persist in Supabase when `SUPABASE_URL` + `SUPABASE_SERVICE_ROLE_KEY` are set (docs/sql/users.sql); `DASHBOARD_PASSWORD` still works as a fallback login |
 | Cameras | Built: link-outs to public cameras (Vegagerðin, Met Office) and a safe snapshot relay for **your own** cameras ([docs/CAMERAS.md](docs/CAMERAS.md)). No open-licence Icelandic camera feed was found to embed |
 | Bookings | **Live from Bókun** when keys are set; else pushed CSV/API snapshots; else demo numbers |
 | Test lab (admin → Prófun) | Fake Bókun bookings and guests, plus a one-click run of the guest flow with a virtual phone. Fake guests are never messaged; switches itself off once real Bókun keys are set |
