@@ -62,3 +62,11 @@ test('a body that the platform already parsed (req.body) is used instead of the 
     assert.equal(r.status, 202);
   } finally { srv.close(); delete process.env.DASHBOARD_PASSWORD; }
 });
+
+test('vercel.json: nothing is served statically, so every page passes the login check', async () => {
+  const { readFileSync, readdirSync } = await import('node:fs');
+  const v = JSON.parse(readFileSync(new URL('../vercel.json', import.meta.url), 'utf8'));
+  assert.equal(v.outputDirectory, 'public');
+  assert.deepEqual(readdirSync(new URL('../public/', import.meta.url)), ['robots.txt']);
+  assert.ok(v.rewrites.some(r => r.source === '/(.*)' && r.destination === '/api/index'));
+});

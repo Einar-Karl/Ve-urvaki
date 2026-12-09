@@ -17,9 +17,12 @@ let TOURS_DEMO=true;      // config/tours.json still has "demo": true (example t
 const DECISIONS={};       // "tourId|departureISO" → last recorded outcome
 let FC_META={mode:"embedded",sources:[],generatedAt:null};
 
+// Logged out (e.g. the page itself was cached): reload once as a page navigation so the browser asks for the password.
+function needLogin(){try{if(sessionStorage.getItem("vv-relogin"))return;sessionStorage.setItem("vv-relogin","1")}catch(e){return}location.reload()}
+if(typeof addEventListener==="function")addEventListener("load",()=>setTimeout(()=>{try{sessionStorage.removeItem("vv-relogin")}catch(e){}},15000));
 async function api(path,ms=20000){
   const ctl=new AbortController();const t=setTimeout(()=>ctl.abort(),ms);
-  try{const r=await fetch(path,{signal:ctl.signal});if(!r.ok)throw new Error(path+" → "+r.status);return await r.json()}
+  try{const r=await fetch(path,{signal:ctl.signal});if(r.status===401)needLogin();if(!r.ok)throw new Error(path+" → "+r.status);return await r.json()}
   finally{clearTimeout(t)}
 }
 const depIso=d=>new Date(START.getTime()+d.h*3600e3).toISOString();
