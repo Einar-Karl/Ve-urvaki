@@ -51,6 +51,7 @@ Opening `index.html` directly (no server) still works with the built-in syntheti
 | Admin page, partner API keys | Built |
 | Cameras | Built: link-outs to public cameras (Vegagerðin, Met Office) and a safe snapshot relay for **your own** cameras ([docs/CAMERAS.md](docs/CAMERAS.md)). No open-licence Icelandic camera feed was found to embed |
 | Bookings | **Live from Bókun** when keys are set; else pushed CSV/API snapshots; else demo numbers |
+| Test lab (admin → Prófun) | Fake Bókun bookings and guests, plus a one-click run of the guest flow with a virtual phone. Fake guests are never messaged; switches itself off once real Bókun keys are set |
 | Tour list | `config/tours.json`: ships with example tours (`"demo": true`) |
 | Decisions | Duty managers record them in the dashboard with the forecast on screen |
 | Cancellation thresholds | Manual `limits` per tour, then **learned nightly** from recorded decisions |

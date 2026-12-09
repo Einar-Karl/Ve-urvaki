@@ -30,7 +30,7 @@ export async function getBookings({ tours, now = new Date(), days = 4 }) {
         if (!out.departures.length && out.errors.length) throw new Error(out.errors.map(e => `tour ${e.tourId}: ${e.error}`).join('; '));
         return out;
       });
-      return { mode: 'live', source: c.id, attribution: c.attribution, fetchedAt: now.toISOString(), departures: r.departures, errors: r.errors };
+      return { mode: c.test ? 'test' : 'live', source: c.id, attribution: c.attribution, fetchedAt: now.toISOString(), departures: r.departures, errors: r.errors };
     } catch (e) { notes.push(`${c.id}: ${e.message}`); }
   }
   const snaps = latestSnapshots(read('bookings', 5000), start.getTime(), end.getTime() + 86400e3);

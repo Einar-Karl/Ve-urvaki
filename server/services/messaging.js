@@ -75,9 +75,10 @@ export async function deliver({ caseId, kind, guest, composed, lang, channels: o
     const to = ch === 'sms' ? guest.phone : guest.email;
     if (!to) continue;
     const msg = composed[ch];
-    const rec = { id: newId('msg_'), caseId, ref: guest.ref, kind, channel: ch, to, lang, subject: msg.subject || null, text: msg.text, html: msg.html || null, mode: mode(), at: new Date().toISOString() };
+    const rec = { id: newId('msg_'), caseId, ref: guest.ref, test: guest.source === 'test-fake' || guest.source === 'test-you' || undefined, kind, channel: ch, to, lang, subject: msg.subject || null, text: msg.text, html: msg.html || null, mode: mode(), at: new Date().toISOString() };
     const provider = withKind(list, ch).find(p => p.configured());
-    if (mode() !== 'live') { rec.status = 'dry-run'; rec.note = 'MESSAGING_MODE is dry-run: stored, not sent'; }
+    if (guest.source === 'test-fake') { rec.status = 'dry-run'; rec.note = 'fake test guest: never sent'; }
+    else if (mode() !== 'live') { rec.status = 'dry-run'; rec.note = 'MESSAGING_MODE is dry-run: stored, not sent'; }
     else if (!provider) { rec.status = 'failed'; rec.error = `no ${ch} provider configured`; }
     else {
       try { const r = await provider[ch]({ to, ...msg, replyTo: getSettings().brand.email || undefined }); rec.status = 'sent'; rec.provider = provider.id; rec.providerId = r.providerId; }

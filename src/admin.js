@@ -293,6 +293,48 @@
   }
 
 
+  // ---------------------------------------------------------------- Test lab (Prófun)
+  // Fake Bókun bookings + fake guests, and a one-click run of the guest flow with a virtual phone,
+  // so the whole rebooking process can be tried without Bókun keys and without sending real SMS.
+  async function testlab() {
+    const wrap = h('div', { style: 'display:grid;gap:18px' });
+    let st = await api('GET', '/testdata'), last = null;
+    let saved = {}; try { saved = JSON.parse(localStorage.getItem('vv-testme') || '{}'); } catch { /* private mode */ }
+    const f = { name: inp(saved.name || '', { placeholder: 'Nafnið þitt' }), phone: inp(saved.phone || '', { placeholder: '+354 …', inputmode: 'tel' }), email: inp(saved.email || '', { placeholder: 'þú@dæmi.is', type: 'email' }),
+      lang: sel({ is: 'Íslenska', en: 'English', de: 'Deutsch' }, saved.lang || 'is'), kind: sel({ warning: 'Viðvörun (ferð í hættu)', cancelled: 'Aflýsing' }, 'cancelled') };
+    const link = m => { const u = (m.text.match(/https?:\/\/\S+\/g\/[\w-]+/) || [])[0]; return u ? new URL(u).pathname : null; };
+    const bubble = m => { const path = link(m), parts = path ? m.text.split(/https?:\/\/\S+\/g\/[\w-]+/) : [m.text];
+      return h('div', { class: 'bub' }, parts[0], path ? h('a', { href: path, target: '_blank', rel: 'noopener' }, location.origin + path) : null, parts[1] || '',
+        h('div', { class: 'bt' }, `${dt(m.at)} · ${m.status === 'dry-run' ? 'ekki sent (dry-run)' : m.status}`)); };
+    const phone = msgs => h('div', { class: 'phone' }, h('div', { class: 'pt' }, h('b', {}, 'Sýndarsími'), h('span', {}, msgs.length ? `${msgs.length} SMS` : 'engin SMS')),
+      h('div', { class: 'pm' }, msgs.length ? msgs.slice(0, 12).reverse().map(bubble) : h('p', { class: 'muted small' }, 'Hér birtast SMS sem kerfið „sendir“ þér. Smelltu á hlekkinn í skilaboðunum til að fara í gegnum endurbókunina eins og gestur.')));
+    const draw = async () => {
+      const out = (await api('GET', '/outbox?limit=200')).filter(m => m.test || /^TEST-YOU/.test(m.ref || ''));
+      const mine = out.filter(m => /^TEST-YOU/.test(m.ref || '')), sms = mine.filter(m => m.channel === 'sms'), mails = mine.filter(m => m.channel === 'email');
+      wrap.replaceChildren(...[
+        h('div', { class: 'banner' }, h('div', {}, h('b', {}, 'Prófunarsvæði: ekkert hér er raunverulegt'), h('p', {}, 'Gervi-Bókun býr til bókanir og gesti fyrir næstu 3 daga svo þú getir prófað allt ferlið án Bókun-lykla. Gervigestir fá aldrei skilaboð, jafnvel þótt MESSAGING_MODE=live. Þegar raunverulegir Bókun-lyklar eru settir slökknar gervi-Bókun sjálfkrafa.'))),
+        overviewCache && overviewCache.ephemeralStorage ? h('div', { class: 'banner warn' }, h('div', {}, h('b', {}, 'Vercel: tímabundin geymsla'), h('p', {}, 'Prófunargögn geymast aðeins í minni einnar vélar á Vercel og geta horfið. Ef hlekkur segir „fannst ekki“: smelltu aftur á „Prófa ferlið“ og opnaðu nýja hlekkinn strax.'))) : null,
+        panel('1 · Gervi-Bókun', st.enabled ? `Í gangi · ${st.fakeGuests} gervigestir` : 'Slökkt', h('span', { class: 'row' },
+          h('button', { class: 'btn primary', onclick: guard(async () => { const r = await api('POST', '/testdata/seed', {}); st = r; toast(`${r.guests} gervigestir á ${r.departures} brottförum`); draw(); }) }, st.enabled ? 'Búa til aftur' : 'Kveikja á gervi-Bókun'),
+          st.enabled || st.you ? h('button', { class: 'btn danger', onclick: guard(async () => { if (!confirm('Eyða öllum prófunargögnum (gestum, málum og skilaboðum)?')) return; const r = await api('DELETE', '/testdata'); st = r; toast(`Eytt: ${r.guests} gestum`); draw(); }) }, 'Eyða prófunargögnum') : null),
+          h('div', { class: 'pb' }, h('p', { class: 'small muted', style: 'margin:0' }, st.envForced ? 'BOOKINGS_MOCK=1 er sett á þjóninum, svo gervi-Bókun er alltaf í gangi.' : 'Mælaborðið sýnir þá „Bókanir: gervi-Bókun (prófunargögn)“. Bókunartölur eru 45–95 % sætanýting, alltaf eins fyrir sömu brottför.'))),
+        panel('2 · Prófa gestaflæðið', 'þú verður gestur á þeirri brottför sem er í mestri hættu', null, h('div', { class: 'pb' },
+          h('div', { class: 'form' }, field('Nafn', f.name), field('Símanúmer', f.phone, 'Valfrjálst. Í dry-run fer ekkert SMS út, það birtist í sýndarsímanum'), field('Netfang', f.email, 'Valfrjálst. Fær raunverulegan tölvupóst aðeins ef Resend er tengt og MESSAGING_MODE=live'), field('Tungumál', f.lang), field('Hvað á að senda', f.kind)),
+          h('div', { class: 'row', style: 'margin-top:12px' }, h('button', { class: 'btn primary', onclick: guard(async () => {
+            const body = { name: f.name.value.trim(), phone: f.phone.value.trim() || '+3546990000', email: f.email.value.trim() || undefined, lang: f.lang.value, kind: f.kind.value };
+            try { localStorage.setItem('vv-testme', JSON.stringify({ name: body.name, phone: f.phone.value.trim(), email: f.email.value.trim(), lang: body.lang })); } catch { /* ignore */ }
+            last = await api('POST', '/testdata/flow', body); st = await api('GET', '/testdata');
+            toast(`Sent á sýndarsímann: ${last.tourName}`); draw();
+          }) }, 'Prófa ferlið'), last ? h('a', { class: 'btn', href: last.path, target: '_blank', rel: 'noopener' }, 'Opna gestasíðuna →') : null),
+          last ? h('p', { class: 'small muted' }, `Ferð: ${last.tourName} · ${dt(last.departure)} · ${last.kind === 'cancelled' ? 'aflýsing' : 'viðvörun'}${last.otherGuestsPrepared > 0 ? ` · ${last.otherGuestsPrepared} gervigestir fengu líka mál (ekki send)` : ''}`) : null,
+          h('p', { class: 'small muted' }, 'Eftir að þú velur í gestasíðunni (ný dagsetning, önnur ferð, inneign eða endurgreiðsla) birtist beiðnin undir „Guest requests“. Samþykktu hana þar og staðfestingin birtist hér í sýndarsímanum.'))),
+        h('div', { class: 'labgrid' }, phone(sms),
+          panel('Tölvupóstur til þín', mails.length ? `${mails.length} póstar` : null, null, mails.length ? h('div', { class: 'pb', style: 'display:grid;gap:10px' }, mails.slice(0, 6).map(m => h('details', {}, h('summary', {}, h('b', {}, m.subject || m.kind), ' ', h('span', { class: 'small muted' }, `${dt(m.at)} · ${m.status}`)), h('div', { class: 'msgbox' }, m.text)))) : h('div', { class: 'empty' }, 'Enginn póstur enn. Settu netfang hér fyrir ofan.'))),
+        h('div', { class: 'row' }, h('button', { class: 'btn sm', onclick: guard(draw) }, 'Uppfæra'))].filter(Boolean));
+    };
+    await draw(); return wrap;
+  }
+
   // ---------------------------------------------------------------- Cameras
   async function cameras() {
     const wrap = h('div', { style: 'display:grid;gap:18px' });
@@ -334,7 +376,7 @@
   }
 
   // ---------------------------------------------------------------- Router
-  const ROUTES = [['overview', 'Overview', overview, '◎'], ['notifications', 'Notifications', notifications, '✉'], ['requests', 'Guest requests', requests, '☑'], ['tours', 'Tours', tours, '⛰'], ['cameras', 'Cameras', cameras, '◉'], ['guests', 'Guests', guests, '☺'], ['connections', 'Connections', connections, '⇄'], ['model', 'Model', model, '∿'], ['settings', 'Settings', settings, '⚙'], ['partners', 'Partners & API', partners, '⌘'], ['activity', 'Activity', activity, '≡']];
+  const ROUTES = [['overview', 'Overview', overview, '◎'], ['notifications', 'Notifications', notifications, '✉'], ['requests', 'Guest requests', requests, '☑'], ['tours', 'Tours', tours, '⛰'], ['cameras', 'Cameras', cameras, '◉'], ['guests', 'Guests', guests, '☺'], ['connections', 'Connections', connections, '⇄'], ['model', 'Model', model, '∿'], ['settings', 'Settings', settings, '⚙'], ['partners', 'Partners & API', partners, '⌘'], ['activity', 'Activity', activity, '≡'], ['testlab', 'Prófun (test)', testlab, '⚗']];
   $('#nav').replaceChildren(...ROUTES.map(([id, label, , ico]) => h('a', { href: `#${id}`, 'data-id': id }, h('span', { 'aria-hidden': 'true' }, ico), label)));
   async function render() {
     const id = location.hash.slice(1) || 'overview', r = ROUTES.find(x => x[0] === id) || ROUTES[0];

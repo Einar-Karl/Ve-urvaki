@@ -187,6 +187,14 @@ export async function adminRoutes({ req, res, p, url, send, json }) {
       if (M === 'GET' && seg[2] === 'deliveries') return ok(wh.listDeliveries(seg[1]));
       return false;
     }
+    case 'testdata': {
+      const td = await import('./services/testdata.js');
+      if (M === 'GET') return ok(td.testStatus());
+      if (M === 'POST' && seg[1] === 'seed') { const r = td.seedTestData(); resetRiskContext(); cases.audit(who, 'testdata.seed', r); return ok({ ...r, ...td.testStatus() }); }
+      if (M === 'POST' && seg[1] === 'flow') { try { const r = await td.runTestFlow({ ...(await json(req)), who }); cases.audit(who, 'testdata.flow', { ref: r.ref, kind: r.kind }); return ok(r); } catch (e) { return bad(send, res, 400, e.message); } }
+      if (M === 'DELETE') { const r = td.clearTestData(); resetRiskContext(); cases.audit(who, 'testdata.clear', r); return ok({ ...r, ...td.testStatus() }); }
+      return false;
+    }
     case 'audit': return M === 'GET' ? ok(cases.listAudit(+url.searchParams.get('limit') || 200)) : false;
     case 'retention': if (M === 'POST' && seg[1] === 'run') { const r = purgeExpired(); cases.audit(who, 'retention.run', r); return ok(r); } return false;
     default: return false;

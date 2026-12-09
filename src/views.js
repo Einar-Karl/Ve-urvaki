@@ -202,7 +202,7 @@ function drawStatus(){
   $("st-models").textContent=live?"Heimildir: "+ok.join(" + "):"Veðurlíkan: tilbúin sýnigögn";
   const bm=BOOKINGS&&BOOKINGS.mode,bt=BOOKINGS&&BOOKINGS.fetchedAt?new Date(BOOKINGS.fetchedAt):null;
   $("st-book").textContent=(bm==="live"?`Bókanir: Bókun · sótt ${String(bt.getUTCHours()).padStart(2,"0")}:${String(bt.getUTCMinutes()).padStart(2,"0")}`
-    :bm==="ingested"?"Bókanir: innsendar (CSV / API)":"Bókanir: sýnigögn (engin tenging við bókunarkerfi)")+(TOURS_DEMO?" · ferðalisti: sýnidæmi":"");
+    :bm==="test"?"Bókanir: gervi-Bókun (prófunargögn, ekki raunverulegt)":bm==="ingested"?"Bókanir: innsendar (CSV / API)":"Bókanir: sýnigögn (engin tenging við bókunarkerfi)")+(TOURS_DEMO?" · ferðalisti: sýnidæmi":"");
   const d=hDate(NOW);$("st-date").textContent=`${IS_DAY[d.getUTCDay()]} ${d.getUTCDate()}. ${IS_MON[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
   const b=$("badge");b.className="proto"+(live?" live":"");
   b.textContent=live?"Beint · veðurgögn":m==="demo"?"Sýnigögn":"Prótótýpa · sýnigögn";

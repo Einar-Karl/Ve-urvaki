@@ -102,3 +102,14 @@ pre.code{padding:12px 14px;overflow:auto;white-space:pre;display:block}
   .side.open{transform:none;box-shadow:0 0 40px rgb(0 0 0/.4)}
   .menu{display:block}.bar,.view{padding-left:16px;padding-right:16px}
 }
+
+/* Test lab: virtual phone */
+.labgrid{display:grid;grid-template-columns:minmax(260px,340px) 1fr;gap:18px;align-items:start}
+@media (max-width:760px){.labgrid{grid-template-columns:1fr}}
+.phone{border:10px solid var(--bar);border-radius:34px;background:var(--sunk);overflow:hidden;box-shadow:0 8px 24px rgb(0 0 0/.18)}
+.phone .pt{display:flex;justify-content:space-between;align-items:center;padding:12px 16px;background:var(--panel);border-bottom:1px solid var(--line);font-size:13px}
+.phone .pt span{color:var(--muted);font-size:12px}
+.phone .pm{display:flex;flex-direction:column;gap:10px;padding:14px;min-height:320px;max-height:560px;overflow:auto}
+.phone .bub{align-self:flex-start;max-width:92%;background:var(--panel);border:1px solid var(--line);border-radius:16px 16px 16px 4px;padding:10px 12px;font-size:13.5px;white-space:pre-wrap;overflow-wrap:anywhere}
+.phone .bub a{color:var(--accent);font-weight:600}
+.phone .bt{margin-top:6px;font-size:11px;color:var(--faint)}
