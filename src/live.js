@@ -18,8 +18,7 @@ const DECISIONS={};       // "tourId|departureISO" → last recorded outcome
 let FC_META={mode:"embedded",sources:[],generatedAt:null};
 
 // Logged out (e.g. the page itself was cached): reload once as a page navigation so the browser asks for the password.
-function needLogin(){try{if(sessionStorage.getItem("vv-relogin"))return;sessionStorage.setItem("vv-relogin","1")}catch(e){return}location.reload()}
-if(typeof addEventListener==="function")addEventListener("load",()=>setTimeout(()=>{try{sessionStorage.removeItem("vv-relogin")}catch(e){}},15000));
+function needLogin(){location.href="/login?next="+encodeURIComponent(location.pathname+location.search)}
 async function api(path,ms=20000){
   const ctl=new AbortController();const t=setTimeout(()=>ctl.abort(),ms);
   try{const r=await fetch(path,{signal:ctl.signal});if(r.status===401)needLogin();if(!r.ok)throw new Error(path+" → "+r.status);return await r.json()}

@@ -29,11 +29,11 @@ import { getObservations } from './services/observations.js';
 import { publicList as camerasPublic, snapshot as cameraSnapshot } from './services/cameras.js';
 import { loadModel } from './services/model.js';
 import { readTours, buildSites, sitesSignature } from './lib/sites.js';
-import { check as checkAuth, isPublic as isPublicPath } from './lib/auth.js';
+import { check as checkAuth, isPublic as isPublicPath, login as checkLogin, makeSession, sessionCookie } from './lib/auth.js';
 import { scheduleNightly } from './services/train.js';
 import { emit, scheduleWebhooks, processDue } from './services/webhooks.js';
 import { scheduleWatcher, maybeCheck } from './services/watcher.js';
-import { guestRoutes, partnerRoutes, adminRoutes } from './routes.js';
+import { guestRoutes, partnerRoutes, adminRoutes, limited } from './routes.js';
 import { v1Routes } from './api-v1.js';
 import { getSettings, mapConfig } from './lib/settings.js';
 import { upsertGuests, scheduleRetention } from './services/guests.js';
@@ -88,8 +88,25 @@ export const handler = async (req, res) => {
       if (p === '/healthz') return send(res, 200, { ok: true, uptimeS: Math.round(process.uptime()) });
       if (process.env.VERCEL && !process.env.DASHBOARD_PASSWORD && !process.env.ADMIN_PASSWORD && !isPublicPath(p))
         return send(res, 503, { error: 'Locked: set DASHBOARD_PASSWORD (and ADMIN_PASSWORD) in the Vercel project settings, then redeploy.' });
+      if (p === '/login' && req.method === 'GET') return send(res, 200, await readFile(join(ROOT, 'login.html')), 'text/html; charset=utf-8');
+      if (p === '/api/logout' && req.method === 'POST') { res.setHeader('Set-Cookie', sessionCookie('', 0)); return send(res, 200, { ok: true }); }
+      if (p === '/api/login' && req.method === 'POST') {
+        if (!String(req.headers['content-type'] || '').includes('application/json')) return send(res, 415, { error: 'Content-Type must be application/json' });
+        const ip = String(req.headers['x-forwarded-for'] || req.socket?.remoteAddress || '').split(',')[0].trim();
+        if (limited(`login:${ip}`, 10)) return send(res, 429, { error: 'Of margar tilraunir. Reyndu aftur eftir mínútu.' });
+        const b = await jsonBody(req), role = checkLogin(b.user, b.password);
+        if (!role) return send(res, 401, { error: 'Rangt notandanafn eða lykilorð.' });
+        res.setHeader('Set-Cookie', sessionCookie(makeSession(role, String(b.user))));
+        return send(res, 200, { ok: true, role });
+      }
       const auth = checkAuth(req, p);
-      if (!auth.ok) { if ((auth.status || 401) === 401) res.setHeader('WWW-Authenticate', `Basic realm="${auth.realm}", charset="UTF-8"`); return send(res, auth.status || 401, { error: auth.reason || 'authentication required' }); }
+      if (!auth.ok) {
+        // A person opening a page: send them to the login page. Programs keep getting 401 (+ Basic for scripts).
+        const page = req.method === 'GET' && !p.startsWith('/api/') && !p.startsWith('/src/') && /text\/html/.test(req.headers.accept || '');
+        if (page) { res.writeHead(302, { Location: `/login?next=${encodeURIComponent(p + url.search)}`, 'Cache-Control': 'no-store', ...SEC }); return res.end(); }
+        if ((auth.status || 401) === 401) res.setHeader('WWW-Authenticate', `Basic realm="${auth.realm}", charset="UTF-8"`);
+        return send(res, auth.status || 401, { error: auth.reason || 'authentication required' });
+      }
       req.auth = auth;
       const rctx = { req, res, p, url, send, json: jsonBody };
       if (process.env.VERCEL) { processDue().catch(() => {}); maybeCheck(); }   // no background timers on Vercel

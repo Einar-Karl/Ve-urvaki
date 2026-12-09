@@ -4,12 +4,41 @@
 //   admin      /admin*, /api/admin/*: ADMIN_PASSWORD (user ADMIN_USER, default "admin"), else the dashboard login
 //   dashboard  everything else: DASHBOARD_PASSWORD (user DASHBOARD_USER, default "arctic"); admin login also works
 // With no passwords set (local development) the dashboard and admin are open; the server warns at start-up.
+import crypto from 'node:crypto';
 import { safeEq } from './tokens.js';
 import { verifyKey } from '../services/keys.js';
 
 const env = k => process.env[k];
-const PUBLIC = [/^\/healthz$/, /^\/api\/v1\/?$/, /^\/api\/v1\/openapi\.json$/, /^\/g\/[\w-]+$/, /^\/guest\.html$/, /^\/src\/guest[\w.-]*$/, /^\/src\/shared[\w.-]*$/, /^\/api\/guest\//, /^\/favicon\.ico$/];
+const PUBLIC = [/^\/healthz$/, /^\/login$/, /^\/api\/login$/, /^\/api\/logout$/, /^\/api\/v1\/?$/, /^\/api\/v1\/openapi\.json$/, /^\/g\/[\w-]+$/, /^\/guest\.html$/, /^\/src\/guest[\w.-]*$/, /^\/src\/shared[\w.-]*$/, /^\/api\/guest\//, /^\/favicon\.ico$/];
 const ADMIN = [/^\/admin(\.html)?$/, /^\/src\/admin[\w.-]*$/, /^\/api\/admin\//];
+
+// ---- Login session (cookie) for browsers: the login page posts user + password, the server sets a signed,
+// HttpOnly cookie. The signing key is derived from the passwords, so changing a password logs everyone out.
+export const COOKIE = 'vv_session';
+const SESSION_DAYS = 14;
+const sessionKey = () => crypto.createHash('sha256').update(`vv-session|${env('DASHBOARD_PASSWORD') || ''}|${env('ADMIN_PASSWORD') || ''}|${env('SESSION_SECRET') || ''}`).digest();
+const sign = body => crypto.createHmac('sha256', sessionKey()).update(body).digest('base64url');
+
+// Which role do these credentials give? null = wrong.
+export function login(user, pass) {
+  const dash = env('DASHBOARD_PASSWORD'), adm = env('ADMIN_PASSWORD'), c = { user: String(user ?? ''), pass: String(pass ?? '') };
+  if (adm && matches(c, env('ADMIN_USER') || 'admin', adm)) return 'admin';
+  if (dash && matches(c, env('DASHBOARD_USER') || 'arctic', dash)) return adm ? 'dashboard' : 'admin';   // no separate admin password: the dashboard login runs admin too
+  return null;
+}
+export function makeSession(role, user, now = Date.now()) {
+  const body = Buffer.from(JSON.stringify({ r: role, u: user, e: now + SESSION_DAYS * 86400e3 })).toString('base64url');
+  return `${body}.${sign(body)}`;
+}
+export function readSession(req, now = Date.now()) {
+  const m = new RegExp(`(?:^|;\\s*)${COOKIE}=([\\w-]+\\.[\\w-]+)`).exec(req.headers.cookie || '');
+  if (!m || (!env('DASHBOARD_PASSWORD') && !env('ADMIN_PASSWORD'))) return null;
+  const [body, sig] = m[1].split('.');
+  if (!safeEq(sig, sign(body))) return null;
+  try { const v = JSON.parse(Buffer.from(body, 'base64url').toString()); return v.e > now ? v : null; } catch { return null; }
+}
+export const sessionCookie = (value, maxAgeS = SESSION_DAYS * 86400) =>
+  `${COOKIE}=${value}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAgeS}${process.env.VERCEL || process.env.PUBLIC_BASE_URL?.startsWith('https') ? '; Secure' : ''}`;
 
 export const isPublic = p => PUBLIC.some(r => r.test(p));
 export const isAdminPath = p => ADMIN.some(r => r.test(p));
@@ -37,6 +66,11 @@ export function check(req, p) {
   }
 
   const dash = env('DASHBOARD_PASSWORD'), adm = env('ADMIN_PASSWORD');
+  const sess = readSession(req);
+  if (sess) {
+    if (!isAdminPath(p) || sess.r === 'admin') return { ok: true, who: `${sess.r === 'admin' ? 'admin' : 'user'}:${sess.u}`, role: sess.r === 'admin' && isAdminPath(p) ? 'admin' : 'dashboard', session: true };
+    return { ok: false, realm: 'Veðurvaki Admin', status: 403, reason: 'this login cannot open the admin page; log in with the admin user' };
+  }
   const c = basic(req);
   const dashOk = () => dash && matches(c, env('DASHBOARD_USER') || 'arctic', dash);
   const admOk = () => adm && matches(c, env('ADMIN_USER') || 'admin', adm);

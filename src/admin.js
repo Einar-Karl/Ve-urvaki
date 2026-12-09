@@ -11,8 +11,7 @@
   async function api(method, path, body, raw) {
     const r = await fetch(`/api/admin${path}`, { method, headers: { 'content-type': 'application/json' }, body: body !== undefined ? JSON.stringify(body) : undefined });
     const text = await r.text(); let j; try { j = JSON.parse(text); } catch { j = text; }
-    if (r.status === 401) { let again = false; try { again = !!sessionStorage.getItem('vv-relogin'); if (!again) sessionStorage.setItem('vv-relogin', '1'); } catch { again = true; } if (!again) { location.reload(); return new Promise(() => {}); } }
-    if (r.ok) { try { sessionStorage.removeItem('vv-relogin'); } catch { /* ignore */ } }
+    if (r.status === 401) { location.href = `/login?next=${encodeURIComponent(location.pathname + location.hash)}`; return new Promise(() => {}); }
     if (!r.ok) { const e = new Error((j && j.error) || `HTTP ${r.status}`); e.body = j; e.status = r.status; throw e; }
     return j;
   }

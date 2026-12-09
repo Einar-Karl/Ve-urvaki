@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="is">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Innskráning · Veðurvaki</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+:root{--bg:#f1f4f6;--panel:#fff;--ink:#10202a;--muted:#53656f;--line:#cdd6dc;--accent:#0b5c70;--accent-h:#094a5b;--bad:#b8392a;--bad-bg:#f9e4e0;--bar:#0f1c24}
+@media (prefers-color-scheme:dark){:root{--bg:#0a1318;--panel:#111c23;--ink:#e6eef2;--muted:#93a6af;--line:#2d414c;--accent:#62b8cc;--accent-h:#7cc6d8;--bad:#f0705b;--bad-bg:#3a1c17;--bar:#070d11;color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;display:grid;place-items:center;background:var(--bg);color:var(--ink);font:15px/1.5 "IBM Plex Sans",system-ui,sans-serif;padding:16px}
+main{width:100%;max-width:380px}
+.logo{display:flex;align-items:center;gap:10px;font-weight:600;font-size:18px;margin:0 0 18px}
+.logo svg{color:var(--accent)}
+form{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:24px;display:grid;gap:14px;box-shadow:0 1px 2px rgb(16 32 42/.05)}
+h1{font-size:18px;margin:0}
+p{margin:0;color:var(--muted);font-size:13.5px}
+label{display:grid;gap:5px;font-size:13px;font-weight:500}
+input{font:inherit;color:inherit;background:transparent;border:1px solid var(--line);border-radius:8px;padding:10px 12px}
+input:focus-visible,button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+button{font:600 15px inherit;font-family:inherit;border:0;border-radius:8px;padding:11px;background:var(--accent);color:#fff;cursor:pointer}
+@media (prefers-color-scheme:dark){button{color:#0a1318}}
+button:hover{background:var(--accent-h)}button:disabled{opacity:.6;cursor:wait}
+.err{background:var(--bad-bg);color:var(--bad);border-radius:8px;padding:9px 12px;font-size:13.5px}
+.err:empty{display:none}
+</style>
+</head>
+<body>
+<main>
+  <div class="logo"><svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><circle cx="11" cy="11" r="10" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M4 13c2.5-2 4.5-2 7 0s4.5 2 7 0M4 9c2.5-2 4.5-2 7 0s4.5 2 7 0" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>Veðurvaki</div>
+  <form id="f">
+    <h1>Innskráning</h1>
+    <p id="hint">Notaðu notandanafnið og lykilorðið sem eru stillt á þjóninum.</p>
+    <div class="err" id="err" role="alert"></div>
+    <label>Notandanafn<input id="user" autocomplete="username" required autofocus></label>
+    <label>Lykilorð<input id="pass" type="password" autocomplete="current-password" required></label>
+    <button id="go">Skrá inn</button>
+  </form>
+</main>
+<script>
+(() => {
+  const q = new URLSearchParams(location.search);
+  const next = (q.get('next') || '/').startsWith('/') && !(q.get('next') || '').startsWith('//') ? (q.get('next') || '/') : '/';
+  if (/^\/admin/.test(next)) document.getElementById('hint').textContent = 'Admin-síðan: notaðu admin-notandann, eða mælaborðsnotandann ef ekkert admin-lykilorð er stillt.';
+  const err = document.getElementById('err'), btn = document.getElementById('go');
+  try { sessionStorage.removeItem('vv-relogin'); } catch (e) { /* ignore */ }
+  document.getElementById('f').addEventListener('submit', async e => {
+    e.preventDefault(); err.textContent = ''; btn.disabled = true;
+    try {
+      const r = await fetch('/api/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ user: document.getElementById('user').value.trim(), password: document.getElementById('pass').value }) });
+      const j = await r.json().catch(() => ({}));
+      if (r.ok) { location.replace(next + (next.includes('#') ? '' : location.hash)); return; }
+      err.textContent = j.error || ('Villa ' + r.status);
+    } catch (x) { err.textContent = 'Náði ekki sambandi við þjóninn.'; }
+    btn.disabled = false;
+  });
+})();
+</script>
+</body>
+</html>

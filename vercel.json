@@ -8,7 +8,7 @@
   "functions": {
     "api/index.js": {
       "maxDuration": 30,
-      "includeFiles": "{server/**,src/**,fixtures/**,config/**,docs/**,index.html,admin.html,guest.html}"
+      "includeFiles": "{server/**,src/**,fixtures/**,config/**,docs/**,index.html,admin.html,guest.html,login.html}"
     }
   },
   "rewrites": [

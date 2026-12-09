@@ -146,6 +146,30 @@ test('auth: with DASHBOARD_PASSWORD everything is locked except /healthz and tok
   } finally { delete process.env.DASHBOARD_PASSWORD; delete process.env.INGEST_TOKEN; }
 });
 
+test('login page: browsers are sent to /login, a correct password sets a session cookie that opens pages and the API', async () => {
+  process.env.DASHBOARD_PASSWORD = 's3cret'; process.env.ADMIN_PASSWORD = 'adm';
+  try {
+    await withServer(async base => {
+      const page = await fetch(`${base}/admin.html`, { headers: { accept: 'text/html' }, redirect: 'manual' });
+      assert.equal(page.status, 302); assert.equal(page.headers.get('location'), '/login?next=%2Fadmin.html');
+      const lp = await fetch(`${base}/login`); assert.equal(lp.status, 200); assert.match(await lp.text(), /Innskráning/);
+      const post = (u, p, ct = 'application/json') => fetch(`${base}/api/login`, { method: 'POST', headers: { 'content-type': ct }, body: JSON.stringify({ user: u, password: p }) });
+      assert.equal((await post('arctic', 'wrong')).status, 401);
+      assert.equal((await post('arctic', 's3cret', 'text/plain')).status, 415);
+      const ok = await post('arctic', 's3cret'); assert.equal(ok.status, 200);
+      const cookie = ok.headers.get('set-cookie'); assert.match(cookie, /vv_session=.+HttpOnly; SameSite=Lax/);
+      const c = { cookie: cookie.split(';')[0] };
+      assert.equal((await fetch(`${base}/api/tours`, { headers: c })).status, 200);
+      assert.equal((await fetch(`${base}/api/admin/overview`, { headers: c })).status, 403);   // dashboard login is not admin
+      const adm = { cookie: (await post('admin', 'adm')).headers.get('set-cookie').split(';')[0] };
+      assert.equal((await fetch(`${base}/api/admin/overview`, { headers: adm })).status, 200);
+      assert.equal((await fetch(`${base}/api/tours`, { headers: { cookie: c.cookie.slice(0, -2) + 'xx' } })).status, 401);   // tampered
+      process.env.DASHBOARD_PASSWORD = 'changed';
+      assert.equal((await fetch(`${base}/api/tours`, { headers: c })).status, 401);   // password change logs everyone out
+    });
+  } finally { delete process.env.DASHBOARD_PASSWORD; delete process.env.ADMIN_PASSWORD; }
+});
+
 test('server: /api/tours, /api/model and /api/bookings (none configured) respond sensibly', async () => {
   clearCache();
   await withServer(async base => {
