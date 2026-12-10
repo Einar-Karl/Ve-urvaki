@@ -1,8 +1,9 @@
-// Supabase storage (server/lib/remote.js) against a small fake of Supabase's REST API (PostgREST), so the
-// tests run offline. The fake keeps rows in memory and sets updated_at like the trigger in docs/sql/storage.sql.
+// Appwrite storage (server/lib/remote.js + appwrite.js) against a small fake of Appwrite's TablesDB REST API,
+// so the tests run offline. The fake keeps rows in memory and sets $updatedAt the way Appwrite does.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
+import { createHash } from 'node:crypto';
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -11,34 +12,44 @@ const tmp = mkdtempSync(join(tmpdir(), 'vv-store-'));
 mkdirSync(join(tmp, 'cfg'), { recursive: true });
 writeFileSync(join(tmp, 'cfg', 'tours.json'), readFileSync(new URL('../config/tours.json', import.meta.url)));
 
-// ---------- fake Supabase ----------
-const db = new Map();              // "collection\0id" → row
+// ---------- fake Appwrite ----------
+const db = new Map();              // $id → row
 let down = false, tick = 0;
-const stamp = () => { const t = new Date(Date.UTC(2026, 11, 9, 12, 0, 0) + tick++); return t.toISOString().replace('Z', '000+00:00'); };
-const upsert = r => { const row = { collection: r.collection, id: r.id, data: r.data ?? null, deleted: !!r.deleted, updated_at: stamp() }; db.set(`${r.collection}\0${r.id}`, row); return row; };
+const stamp = () => new Date(Date.UTC(2026, 11, 10, 12, 0, 0) + tick++).toISOString().replace('Z', '+00:00');
+const hashId = (c, id) => createHash('sha256').update(`${c}\u0000${id}`).digest('hex').slice(0, 32);
+const store = r => { const row = { $id: r.$id, collection: r.collection, key: r.key, data: r.data ?? null, deleted: !!r.deleted, $updatedAt: stamp() }; db.set(row.$id, row); return row; };
+// What "another instance" writes. data is a JS value (stored as JSON text, as the app does).
+const upsert = ({ collection, id, data, deleted }) => store({ $id: hashId(collection, id), collection, key: id, data: data == null ? null : JSON.stringify(data), deleted });
+const ROWS = '/v1/tablesdb/vedurvaki/tables/records/rows';
 const fake = http.createServer(async (req, res) => {
   const u = new URL(req.url, 'http://x');
-  if (down) { res.writeHead(503); return res.end('{"message":"down"}'); }
-  if (!u.pathname.endsWith('/rest/v1/vv_records')) { res.writeHead(404); return res.end('{}'); }
-  if (req.headers.apikey !== 'service-key') { res.writeHead(401); return res.end('{}'); }
+  const reply = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(obj)); };
+  if (down) return reply(503, { message: 'down', type: 'general_unavailable' });
+  if (u.pathname !== ROWS) return reply(404, { message: 'Table not found', type: 'table_not_found' });
+  if (req.headers['x-appwrite-project'] !== 'proj' || req.headers['x-appwrite-key'] !== 'secret-key') return reply(401, { message: 'unauthorized' });
   if (req.method === 'GET') {
-    const gt = (u.searchParams.get('updated_at') || '').replace(/^gt\./, '');
-    const since = gt ? Date.parse(gt) : -Infinity;
-    const rows = [...db.values()].filter(r => Date.parse(r.updated_at) > since).sort((a, b) => (a.updated_at < b.updated_at ? -1 : 1));
-    const off = +u.searchParams.get('offset') || 0, lim = +u.searchParams.get('limit') || 1000;
-    res.writeHead(200, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify(rows.slice(off, off + lim)));
+    const qs = [...u.searchParams.entries()].filter(([k]) => /^queries\[\d+\]$/.test(k)).map(([, v]) => JSON.parse(v));
+    let rows = [...db.values()];
+    for (const q of qs) if (q.method === 'greaterThan') rows = rows.filter(r => Date.parse(r[q.attribute]) > Date.parse(q.values[0]));
+    rows.sort((a, b) => (a.$updatedAt < b.$updatedAt ? -1 : a.$updatedAt > b.$updatedAt ? 1 : a.$id < b.$id ? -1 : 1));
+    const cur = qs.find(q => q.method === 'cursorAfter');
+    if (cur) rows = rows.slice(rows.findIndex(r => r.$id === cur.values[0]) + 1);
+    const lim = qs.find(q => q.method === 'limit')?.values[0] ?? 25;
+    return reply(200, { total: 0, rows: rows.slice(0, lim) });
   }
-  if (req.method === 'POST') {
+  if (req.method === 'PUT') {
     let b = ''; for await (const c of req) b += c;
-    const out = JSON.parse(b).map(upsert);
-    res.writeHead(201, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify(out));
+    const rows = JSON.parse(b).rows;
+    if (rows.length > 100) return reply(400, { message: 'too many rows' });
+    for (const r of rows) if (!/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,35}$/.test(r.$id)) return reply(400, { message: `bad id ${r.$id}` });
+    return reply(200, { total: rows.length, rows: rows.map(store) });
   }
-  res.writeHead(405); res.end('{}');
+  reply(405, {});
 });
 await new Promise(r => fake.listen(0, '127.0.0.1', r));
 
 Object.assign(process.env, {
-  SUPABASE_URL: `http://127.0.0.1:${fake.address().port}`, SUPABASE_SERVICE_ROLE_KEY: 'service-key', STORE_BACKEND: 'supabase',
+  APPWRITE_ENDPOINT: `http://127.0.0.1:${fake.address().port}/v1`, APPWRITE_PROJECT_ID: 'proj', APPWRITE_API_KEY: 'secret-key', STORE_BACKEND: 'appwrite',
   STORE_DIR: join(tmp, 'store') + '/', INGEST_DIR: join(tmp, 'ingest') + '/', DATA_MODE: 'demo',
   TOURS_FILE: join(tmp, 'cfg', 'tours.json'), SETTINGS_FILE: join(tmp, 'cfg', 'settings.json'), POLICY_FILE: join(tmp, 'cfg', 'policy.json'),
   CAMERAS_FILE: join(tmp, 'cfg', 'cameras.json'), MODEL_FILE: join(tmp, 'cfg', 'thresholds.json'), AUTO_TRAIN: '0', CRON_SECRET: 'cron-secret',
@@ -53,18 +64,20 @@ const { createServer } = await import('../server/index.js');
 remote.reset();
 test.after(() => fake.close());
 
-const row = (c, id) => db.get(`${c}\0${id}`);
+const row = (c, id) => { const r = db.get(hashId(c, id)); return r && { ...r, data: r.data == null ? null : JSON.parse(r.data) }; };
+const rowsOf = c => [...db.values()].filter(x => x.collection === c).map(r => ({ ...r, data: r.data == null ? null : JSON.parse(r.data) }));
 const basic = (u, pw) => ({ authorization: `Basic ${Buffer.from(`${u}:${pw}`).toString('base64')}` });
 const DASH = basic('arctic', 'dash-pw'), ADM = basic('admin', 'admin-pw');
 const loginOn = () => Object.assign(process.env, { DASHBOARD_PASSWORD: 'dash-pw', ADMIN_PASSWORD: 'admin-pw' });
 
-test('enabled(): needs the Supabase keys, and Vercel or STORE_BACKEND=supabase; STORE_BACKEND=local wins', () => {
-  const k = { SUPABASE_URL: 'x', SUPABASE_SERVICE_ROLE_KEY: 'y' };
+test('enabled(): needs the Appwrite settings, and Vercel or STORE_BACKEND=appwrite; STORE_BACKEND=local wins', () => {
+  const k = { APPWRITE_ENDPOINT: 'x', APPWRITE_PROJECT_ID: 'p', APPWRITE_API_KEY: 'y' };
+  assert.equal(remote.enabled({ APPWRITE_ENDPOINT: 'x', APPWRITE_PROJECT_ID: 'p', VERCEL: '1' }), false);
   assert.equal(remote.enabled({}), false);
   assert.equal(remote.enabled({ VERCEL: '1' }), false);
   assert.equal(remote.enabled({ ...k }), false);                         // Docker keeps its disk unless asked
   assert.equal(remote.enabled({ ...k, VERCEL: '1' }), true);
-  assert.equal(remote.enabled({ ...k, STORE_BACKEND: 'supabase' }), true);
+  assert.equal(remote.enabled({ ...k, STORE_BACKEND: 'appwrite' }), true);
   assert.equal(remote.enabled({ ...k, VERCEL: '1', STORE_BACKEND: 'local' }), false);
 });
 
@@ -125,7 +138,7 @@ test('ingest: recorded decisions are rows in the database, read back in arrival 
   ]);
   assert.equal(r.ok, true);
   await remote.flush();
-  const rows = [...db.values()].filter(x => x.collection === 'ingest_outcomes');
+  const rows = rowsOf('ingest_outcomes');
   assert.equal(rows.length, 2);
   const back = ingest.read('outcomes');
   assert.deepEqual(back.map(o => o.tourId), [2, 3]);
@@ -138,10 +151,10 @@ test('server: a request\'s changes are saved before the response finishes; other
   const srv = createServer(); await new Promise(r => srv.listen(0, r));
   const base = `http://127.0.0.1:${srv.address().port}`;
   try {
-    const before = [...db.values()].filter(x => x.collection === 'ingest_outcomes').length;
+    const before = rowsOf('ingest_outcomes').length;
     const post = await fetch(`${base}/api/ingest/outcomes`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...DASH }, body: JSON.stringify({ tourId: 1, departure: '2026-12-02T09:00:00Z', outcome: 'changed' }) });
     assert.equal(post.status, 202);
-    assert.equal([...db.values()].filter(x => x.collection === 'ingest_outcomes').length, before + 1);   // already in the database
+    assert.equal(rowsOf('ingest_outcomes').length, before + 1);   // already in the database
     upsert({ collection: 'ingest_outcomes', id: '2026-12-09T23:59:59.000Z~000000~other', data: { id: 'x', rec: { tourId: 9, departure: '2026-12-03T09:00:00Z', outcome: 'ran' } } });
     await new Promise(r => setTimeout(r, 1100));                          // pulls are throttled to one a second
     const got = await (await fetch(`${base}/api/ingest/outcomes`, { headers: DASH })).json();
@@ -149,7 +162,7 @@ test('server: a request\'s changes are saved before the response finishes; other
   } finally { srv.close(); }
 });
 
-test('server: with Supabase down, requests still work and changes wait for the next successful save', async () => {
+test('server: with Appwrite down, requests still work and changes wait for the next successful save', async () => {
   loginOn();
   const srv = createServer(); await new Promise(r => srv.listen(0, r));
   const base = `http://127.0.0.1:${srv.address().port}`;
@@ -158,7 +171,7 @@ test('server: with Supabase down, requests still work and changes wait for the n
     await new Promise(r => setTimeout(r, 1100));
     const post = await fetch(`${base}/api/ingest/outcomes`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...DASH }, body: JSON.stringify({ tourId: 4, departure: '2026-12-04T09:00:00Z', outcome: 'cancelled' }) });
     assert.equal(post.status, 202);
-    assert.match(remote.status().lastError, /Supabase 503/);
+    assert.match(remote.status().lastError, /Appwrite 503/);
     assert.equal(remote.status().pending, 1);
     const ov = await (await fetch(`${base}/api/admin/overview`, { headers: ADM })).json();
     assert.equal(ov.storage.pending, 1);
@@ -167,8 +180,28 @@ test('server: with Supabase down, requests still work and changes wait for the n
     await remote.flush();
     assert.equal(remote.status().pending, 0);
     assert.equal(remote.status().lastError, null);
-    assert.ok([...db.values()].some(x => x.collection === 'ingest_outcomes' && x.data.rec.tourId === 4));
+    assert.ok(rowsOf('ingest_outcomes').some(x => x.data.rec.tourId === 4));
   } finally { down = false; srv.close(); }
+});
+
+test('many changes at once are sent in batches of 100, and long record ids still make valid row ids', async () => {
+  const many = Array.from({ length: 250 }, (_, i) => ({ id: `audit-${i}-${'x'.repeat(80)}`, at: i }));
+  col('audit').putMany(many);
+  assert.deepEqual(await remote.flush(), { pushed: 250 });
+  assert.equal(rowsOf('audit').length, 250);
+  assert.equal(row('audit', many[249].id).data.at, 249);
+});
+
+test('accounts: sign-up is stored in Appwrite like any other record', async () => {
+  const users = await import('../server/services/users.js');
+  process.env.SETUP_CODE = 'setup-123';
+  assert.equal(users.backend(), 'appwrite');
+  const u = await users.signup({ email: 'Einar@Example.is', name: 'Einar', password: 'a long password', setupCode: 'setup-123' });
+  await remote.flush();
+  const r = row('users', u.id);
+  assert.equal(r.data.email, 'einar@example.is');
+  assert.match(r.data.passwordHash, /^scrypt\$/);
+  delete process.env.SETUP_CODE;
 });
 
 test('cron: /api/cron/nightly needs CRON_SECRET and runs guest-data retention', async () => {

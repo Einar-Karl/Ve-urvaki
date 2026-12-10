@@ -98,8 +98,8 @@ async function nightly(req, res) {
 }
 
 // The request handler is exported on its own so Vercel can call it as a function (api/index.js);
-// createServer() wraps it for local use and Docker. withSync() pulls Supabase changes before each request
-// and saves this request's changes before the response is finished (only when Supabase storage is on).
+// createServer() wraps it for local use and Docker. withSync() pulls Appwrite changes before each request
+// and saves this request's changes before the response is finished (only when Appwrite storage is on).
 const STATIC = /^\/(healthz$|src\/|fixtures\/|docs\/)/;
 export const handler = remote.withSync(async (req, res) => {
     const url = new URL(req.url, 'http://x');
@@ -110,7 +110,7 @@ export const handler = remote.withSync(async (req, res) => {
       if ((p === '/login' || p === '/signup') && req.method === 'GET') return send(res, 200, await readFile(join(ROOT, `${p.slice(1)}.html`)), 'text/html; charset=utf-8');
       if (p === '/api/setup' && req.method === 'GET') {
         const backend = users.backend();
-        return send(res, 200, { needsSetup: await users.needsSetup(), storage: backend, persistent: backend === 'supabase' || !process.env.VERCEL, setupCodeConfigured: !!(process.env.SETUP_CODE || process.env.ADMIN_PASSWORD || process.env.DASHBOARD_PASSWORD) });
+        return send(res, 200, { needsSetup: await users.needsSetup(), storage: backend, persistent: remote.persistent(), setupCodeConfigured: !!(process.env.SETUP_CODE || process.env.ADMIN_PASSWORD || process.env.DASHBOARD_PASSWORD) });
       }
       if (p === '/api/signup' && req.method === 'POST') {
         if (!String(req.headers['content-type'] || '').includes('application/json')) return send(res, 415, { error: 'Content-Type must be application/json' });
@@ -203,7 +203,7 @@ export const createServer = () => http.createServer(handler);
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const port = +process.env.PORT || 8080;
   await remote.sync();
-  if (remote.enabled()) console.log(`Storage: Supabase (vv_records)${remote.status().lastError ? ` — NOT reachable yet: ${remote.status().lastError}` : ''}`);
+  if (remote.enabled()) console.log(`Storage: Appwrite (${process.env.APPWRITE_ENDPOINT})${remote.status().lastError ? ` — NOT reachable yet: ${remote.status().lastError}` : ''}`);
   remote.scheduleFlush();
   createServer().listen(port, () => {
     console.log(`Veðurvaki → http://localhost:${port}  (DATA_MODE=${process.env.DATA_MODE || 'auto'})`);

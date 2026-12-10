@@ -1,9 +1,7 @@
 // User accounts: sign-up, login and roles (admin / dashboard).
 //
-// Storage
-// - SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY set → table public.vv_users in Supabase (survives Vercel
-//   restarts; create it with docs/sql/users.sql). The service key stays on the server, never in the browser.
-// - otherwise → the local JSON store (data/store/users.json). On Vercel that is TEMPORARY: accounts vanish.
+// Storage: the shared store (see below). With Appwrite storage on, accounts survive Vercel restarts;
+// without it, on Vercel they are TEMPORARY and vanish when the instance is recycled.
 //
 // Rules
 // - The FIRST account becomes admin, but only with the setup code (SETUP_CODE, or DASHBOARD_PASSWORD /
@@ -12,11 +10,11 @@
 // - Passwords: scrypt with a random salt. Never stored or logged in plain text.
 import crypto from 'node:crypto';
 import { col } from '../lib/store.js';
-import * as supabase from '../lib/supabase.js';
+import * as remote from '../lib/remote.js';
 import { newId, safeEq } from '../lib/tokens.js';
 
 const env = k => process.env[k];
-export const backend = () => (supabase.configured() ? 'supabase' : 'local');
+export const backend = () => remote.backend();
 export const ROLES = ['admin', 'dashboard'];
 export const STATUSES = ['active', 'pending', 'disabled'];
 
@@ -29,32 +27,16 @@ export async function verifyPassword(pw, stored) {
   return safeEq((await scrypt(String(pw), Buffer.from(salt, 'base64'))).toString('base64'), hash);
 }
 
-// ---------- storage backends ----------
+// ---------- storage ----------
+// Accounts are records in the shared store (collection "users"), so they follow the app's storage: Appwrite
+// when it is on (server/lib/remote.js), else data/store/users.json. The functions stay async so another
+// backend can be plugged in without touching the callers.
 const local = () => col('users');
-const sb = (method, path, body) => supabase.sb(method, path, body, { hint: 'has docs/sql/users.sql been run?' });
-const fromRow = r => r && ({ id: r.id, email: r.email, name: r.name || '', role: r.role, status: r.status, passwordHash: r.password_hash, createdAt: r.created_at, approvedBy: r.approved_by || null, lastLoginAt: r.last_login_at || null });
-const toRow = u => ({ id: u.id, email: u.email, name: u.name, role: u.role, status: u.status, password_hash: u.passwordHash, created_at: u.createdAt, approved_by: u.approvedBy, last_login_at: u.lastLoginAt });
-
-export async function allUsers() {
-  if (backend() === 'supabase') return (await sb('GET', 'vv_users?select=*&order=created_at.asc')).map(fromRow);
-  return local().all().sort((a, b) => a.createdAt.localeCompare(b.createdAt));
-}
-export async function getUser(id) {
-  if (backend() === 'supabase') return fromRow((await sb('GET', `vv_users?id=eq.${encodeURIComponent(id)}&select=*`))[0]);
-  return local().get(id);
-}
-async function byEmail(email) {
-  if (backend() === 'supabase') return fromRow((await sb('GET', `vv_users?email=eq.${encodeURIComponent(email)}&select=*`))[0]);
-  return local().find(u => u.email === email)[0] || null;
-}
-async function save(u, isNew) {
-  if (backend() === 'supabase') { await (isNew ? sb('POST', 'vv_users', toRow(u)) : sb('PATCH', `vv_users?id=eq.${encodeURIComponent(u.id)}`, toRow(u))); return u; }
-  return local().put(u);
-}
-async function drop(id) {
-  if (backend() === 'supabase') { await sb('DELETE', `vv_users?id=eq.${encodeURIComponent(id)}`); return true; }
-  return local().remove(id);
-}
+export async function allUsers() { return local().all().sort((a, b) => a.createdAt.localeCompare(b.createdAt)); }
+export async function getUser(id) { return local().get(id); }
+async function byEmail(email) { return local().find(u => u.email === email)[0] || null; }
+async function save(u) { return local().put(u); }
+async function drop(id) { return local().remove(id); }
 
 // ---------- public operations ----------
 export const publicUser = u => u && { id: u.id, email: u.email, name: u.name, role: u.role, status: u.status, createdAt: u.createdAt, approvedBy: u.approvedBy, lastLoginAt: u.lastLoginAt };
@@ -75,7 +57,7 @@ export async function signup({ email, name, password, setupCode } = {}) {
   if (await byEmail(email)) throw Object.assign(new Error('Aðgangur með þessu netfangi er þegar til.'), { status: 409 });
   const u = { id: newId('usr_'), email, name: String(name || '').trim().slice(0, 80), role: first ? 'admin' : 'dashboard', status: first ? 'active' : 'pending',
     passwordHash: await hashPassword(String(password)), createdAt: new Date().toISOString(), approvedBy: first ? 'setup' : null, lastLoginAt: null };
-  await save(u, true);
+  await save(u);
   return publicUser(u);
 }
 

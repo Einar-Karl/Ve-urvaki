@@ -2,7 +2,7 @@
 // One file per collection under data/store/ (STORE_DIR to relocate), written atomically
 // (temp file + rename) and cached in memory. Fine for one operator's volume.
 //
-// With Supabase storage on (server/lib/remote.js), every put/remove is also reported to a write hook that
+// With Appwrite storage on (server/lib/remote.js), every put/remove is also reported to a write hook that
 // queues it for the database, and changes made by other server instances are applied with applyRemote().
 // Reads stay synchronous and in memory, so the services above do not need to know where data lives.
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';

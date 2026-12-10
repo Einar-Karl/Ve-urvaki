@@ -2,7 +2,7 @@
 //   POST /api/ingest/outcomes   one departure's result, i.e. the training label for the risk model
 //   POST /api/ingest/bookings   booking snapshots per departure
 //   POST /api/ingest/events     anything else worth keeping (manual overrides, notes)
-// Stored as append-only JSON Lines under data/ingest/, or with Supabase storage on (server/lib/remote.js)
+// Stored as append-only JSON Lines under data/ingest/, or with Appwrite storage on (server/lib/remote.js)
 // as one database row per record in collection "ingest_<kind>". Set INGEST_TOKEN to require x-api-key.
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';

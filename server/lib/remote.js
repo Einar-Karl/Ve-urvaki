@@ -1,30 +1,29 @@
-// Supabase storage for everything Veðurvaki writes, so data survives Vercel restarts and is shared by
-// every server instance. Create the table once with docs/sql/storage.sql.
+// Appwrite storage for everything Veðurvaki writes (accounts, guests, decisions, config…), so data survives
+// Vercel restarts and is shared by every server instance. Create the tables once with `npm run appwrite:setup`.
 //
 // When it is on
-//   SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY set, and either running on Vercel or STORE_BACKEND=supabase.
-//   STORE_BACKEND=local turns it off. Without it, data stays in files under data/ and config/ as before.
+//   APPWRITE_ENDPOINT + APPWRITE_PROJECT_ID + APPWRITE_API_KEY set, and either running on Vercel or
+//   STORE_BACKEND=appwrite. STORE_BACKEND=local turns it off. Without it, data stays in files under data/ and
+//   config/ as before.
 //
 // How it works
-//   One table, public.vv_records (collection, id, data jsonb, deleted, updated_at).
-//   * Records (guests, cases, vouchers, outbox, audit, keys, webhooks, recorded decisions, …): every
+//   One table, "records" (collection, key, data as JSON text, deleted; Appwrite keeps $updatedAt).
+//   * Records (accounts, guests, cases, vouchers, outbox, audit, keys, webhooks, recorded decisions, …): every
 //     put/remove in server/lib/store.js is queued and upserted at the end of the request (flush), one row
 //     per record. A removal becomes a tombstone (deleted = true, data = null): no personal data is kept.
 //   * Admin-edited config files (tours, settings, policy, cameras, learned thresholds): stored whole as
 //     collection "_config", one row per file. Edits are detected by comparing the file after each request.
 //   * Before each request (sync) the server pulls rows changed since its last pull, so a change made on one
 //     instance is seen by the others within about a second. Reads stay in memory and synchronous.
-//   * If Supabase cannot be reached, requests still work from the instance's copy; unsaved changes stay
+//   * If Appwrite cannot be reached, requests still work from the instance's copy; unsaved changes stay
 //     queued and are retried on the next request. status() reports the last error to the admin page.
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname } from 'node:path';
 import { applyRemote, setWriteHook } from './store.js';
-import * as supabase from './supabase.js';
+import * as appwrite from './appwrite.js';
 
-const TABLE = 'vv_records';
-const HINT = 'has docs/sql/storage.sql been run in Supabase?';
-const PAGE = 1000, OVERLAP_MS = 10e3, MIN_PULL_GAP_MS = 1000;
+const OVERLAP_MS = 10e3, MIN_PULL_GAP_MS = 1000;
 const conf = name => fileURLToPath(new URL(`../../config/${name}`, import.meta.url));
 // Config files kept in the database, with the same paths the services use.
 export const CONFIG_FILES = {
@@ -37,12 +36,12 @@ export const CONFIG_FILES = {
 const CONFIG = '_config';
 
 export function enabled(env = process.env) {
-  if (!(env.SUPABASE_URL && env.SUPABASE_SERVICE_ROLE_KEY)) return false;
+  if (!appwrite.configured(env)) return false;
   if (env.STORE_BACKEND === 'local') return false;
-  return env.STORE_BACKEND === 'supabase' || !!env.VERCEL;
+  return env.STORE_BACKEND === 'appwrite' || !!env.VERCEL;
 }
-export const backend = () => (enabled() ? 'supabase' : 'local');
-// Survives a restart of this server: true on a normal disk, or with Supabase storage on.
+export const backend = () => (enabled() ? 'appwrite' : 'local');
+// Survives a restart of this server: true on a normal disk, or with Appwrite storage on.
 export const persistent = () => enabled() || !process.env.VERCEL;
 
 const key = (c, id) => `${c}\u0000${id}`;
@@ -68,13 +67,7 @@ const fresh = r => !state.pending.has(key(r.collection, r.id)) && !(state.seen.g
 
 async function pull() {
   const since = state.cursor ? new Date(Date.parse(state.cursor) - OVERLAP_MS).toISOString() : null;
-  const rows = [];
-  for (let offset = 0; ; offset += PAGE) {
-    const q = `${TABLE}?select=collection,id,data,deleted,updated_at${since ? `&updated_at=gt.${encodeURIComponent(since)}` : ''}&order=updated_at.asc,collection.asc,id.asc&limit=${PAGE}&offset=${offset}`;
-    const page = await supabase.sb('GET', q, null, { hint: HINT });
-    rows.push(...page);
-    if (page.length < PAGE) break;
-  }
+  const rows = await appwrite.changedSince(since);
   const records = [];
   for (const r of rows) {
     if (!state.cursor || r.updated_at > state.cursor) state.cursor = r.updated_at;
@@ -126,12 +119,10 @@ export async function flush() {
   state.flushing = (async () => {
     let pushed = 0;
     try {
-      for (let i = 0; i < batch.length; i += 500) {
-        const part = batch.slice(i, i + 500);
-        const rows = await supabase.sb('POST', `${TABLE}?on_conflict=collection,id`,
-          part.map(b => ({ collection: b.collection, id: b.id, data: b.data, deleted: b.data == null })),
-          { prefer: 'resolution=merge-duplicates,return=representation', hint: HINT });
-        for (const r of rows || []) state.seen.set(key(r.collection, r.id), r.updated_at);
+      for (let i = 0; i < batch.length; i += 100) {
+        const part = batch.slice(i, i + 100);
+        const rows = await appwrite.upsert(part.map(b => ({ collection: b.collection, id: b.id, data: b.data })));
+        for (const r of rows) state.seen.set(key(r.collection, r.id), r.updated_at);
         for (const b of part) {
           const k = key(b.collection, b.id);
           if (state.pending.get(k) === b) state.pending.delete(k);    // unless it changed again meanwhile
@@ -168,7 +159,7 @@ export function withSync(handler, { skip = () => false } = {}) {
   };
 }
 
-// For long-running servers (Docker with STORE_BACKEND=supabase): push changes made by background jobs.
+// For long-running servers (Docker with STORE_BACKEND=appwrite): push changes made by background jobs.
 export function scheduleFlush(ms = 5000) {
   if (!enabled()) return;
   setInterval(() => { flush(); }, ms).unref();
