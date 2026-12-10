@@ -60,7 +60,7 @@ button:hover{background:var(--accent-h)}button:disabled{opacity:.6;cursor:wait}
     first = s.needsSetup;
     if (first) { $('t').textContent = 'Fyrsti aðgangurinn (admin)'; $('hint').textContent = 'Enginn aðgangur er til ennþá. Sá sem þú býrð til núna verður admin.'; $('codeRow').hidden = false; $('code').required = true;
       if (!s.setupCodeConfigured) { $('err').textContent = 'Settu fyrst SETUP_CODE í Vercel → Settings → Environment Variables og gerðu Redeploy.'; $('go').disabled = true; } }
-    if (!s.persistent) { $('store').hidden = false; $('store').textContent = 'Athugið: aðgangar geymast ekki varanlega á þessum þjóni (Vercel án gagnagrunns) og geta horfið. Tengdu Supabase til að geyma þá.'; }
+    if (!s.persistent) { $('store').hidden = false; $('store').textContent = 'Athugið: aðgangar geymast ekki varanlega á þessum þjóni (Vercel án gagnagrunns) og geta horfið. Tengdu Appwrite til að geyma þá.'; }
   }).catch(() => {});
   $('f').addEventListener('submit', async e => {
     e.preventDefault(); $('err').textContent = ''; $('ok').textContent = ''; $('go').disabled = true;

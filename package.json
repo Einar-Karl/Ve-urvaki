@@ -18,6 +18,8 @@
     "import:outcomes": "node scripts/import-csv.js outcomes",
     "import:bookings": "node scripts/import-csv.js bookings",
     "report": "node scripts/report.js",
-    "openapi": "node scripts/openapi.js"
+    "openapi": "node scripts/openapi.js",
+    "store:push": "node scripts/store-push.js",
+    "appwrite:setup": "node scripts/appwrite-setup.js"
   }
 }

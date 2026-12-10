@@ -18,12 +18,14 @@ npm run demo          # force demo data (presenting without internet)
 npm run check         # ping every data source and print the result
 npm run train         # learn per-tour cancellation thresholds from recorded decisions
 npm run report        # shadow-mode scorecard: model vs. duty managers
-npm test              # 68 tests
+npm test              # 87 tests
+npm run appwrite:setup  # create the Appwrite database once
+npm run store:push    # copy local data into Appwrite
 npm run openapi       # regenerate docs/openapi.json
 docker compose up -d --build   # production-style run (see .env.example)
 ```
 
-**Vercel:** works as a demo/preview deployment, but storage there is temporary: see [docs/VERCEL.md](docs/VERCEL.md). Use Docker for real data.
+**Vercel:** connect Appwrite (`APPWRITE_ENDPOINT`, `APPWRITE_PROJECT_ID`, `APPWRITE_API_KEY`, then `npm run appwrite:setup` once) and all data, accounts included, is kept in the database; without it storage there is temporary. See [docs/VERCEL.md](docs/VERCEL.md).
 
 **Making it real for Arctic Adventures: follow [docs/SETUP-ARCTIC.md](docs/SETUP-ARCTIC.md).**
 Pages: dashboard `/`, **admin `/admin`**, guest page `/g/<private link>`. Guest flow: [docs/GUEST-FLOW.md](docs/GUEST-FLOW.md). Other programs: [docs/PARTNER-API.md](docs/PARTNER-API.md).
@@ -49,7 +51,7 @@ Opening `index.html` directly (no server) still works with the built-in syntheti
 | Daylight | Sunrise, sunset and hours of the trip in the dark, per meeting point |
 | Guest flow (rebook / other tour / voucher / refund) | Built; EN/DE/IS; SMS via Twilio, email via Resend; **dry-run until `MESSAGING_MODE=live`** |
 | Admin page, partner API keys | Built |
-| Logins | Login page and sign-up page (/signup). First account = admin (needs `SETUP_CODE`), later sign-ups wait for admin approval (admin → Notendur). Accounts persist in Supabase when `SUPABASE_URL` + `SUPABASE_SERVICE_ROLE_KEY` are set (docs/sql/users.sql); `DASHBOARD_PASSWORD` still works as a fallback login |
+| Logins | Login page and sign-up page (/signup). First account = admin (needs `SETUP_CODE`), later sign-ups wait for admin approval (admin → Notendur). Accounts persist in Appwrite with the rest of the data when the `APPWRITE_*` settings are set (docs/VERCEL.md); `DASHBOARD_PASSWORD` still works as a fallback login |
 | Cameras | Built: link-outs to public cameras (Vegagerðin, Met Office) and a safe snapshot relay for **your own** cameras ([docs/CAMERAS.md](docs/CAMERAS.md)). No open-licence Icelandic camera feed was found to embed |
 | Bookings | **Live from Bókun** when keys are set; else pushed CSV/API snapshots; else demo numbers |
 | Test lab (admin → Prófun) | Fake Bókun bookings and guests, plus a one-click run of the guest flow with a virtual phone. Fake guests are never messaged; switches itself off once real Bókun keys are set |
@@ -77,7 +79,7 @@ src/vendor/leaflet/   Leaflet 1.9.4 (BSD-2), vendored
 server/services/cameras.js  camera registry + SSRF-safe snapshot relay
 server/connectors/    one file per data source (openmeteo + models, metno, openweather, imo, vegagerdin, noaa, bokun, twilio, resend)
 server/services/      forecast fusion, history, bookings, roads, observations, learning, cases (guest flow), messaging, guests, policy, keys, health, ingest, demo
-server/lib/           http client, cache (stale-on-error), regions, tour sites, time helpers
+server/lib/           http client, cache (stale-on-error), regions, tour sites, time helpers, store + Appwrite sync (remote.js, appwrite.js)
 config/               tours.json, cameras.json (edit), thresholds.json (written by training), stations.json
 Dockerfile, docker-compose.yml, .env.example   deployment
 fixtures/             synthetic demo data (npm run fixtures regenerates)
@@ -86,7 +88,7 @@ test/                 node:test suite
 docs/SETUP-ARCTIC.md  step-by-step go-live guide
 docs/GUEST-FLOW.md    guest messaging, rebooking, vouchers, refunds
 docs/PARTNER-API.md   API for other programs and operators
-docs/VERCEL.md        deploying on Vercel (demo) and its limits
+docs/VERCEL.md        deploying on Vercel, Appwrite storage, nightly cron
 docs/CAMERAS.md       public cameras, own cameras with open-source tools, privacy
 docs/ADDONS.md        how to add connectors
 docs/INTEGRATION.md   for software companies: API v1, webhooks, checklist

@@ -20,7 +20,7 @@ const SESSION_DAYS = 14;
 // Without any server secret (local development) a random key is used: sessions then end when the server restarts.
 const DEV_KEY = crypto.randomBytes(32).toString('hex');
 const sessionKey = () => {
-  const parts = [env('SESSION_SECRET'), env('DASHBOARD_PASSWORD'), env('ADMIN_PASSWORD'), env('SUPABASE_SERVICE_ROLE_KEY')];
+  const parts = [env('SESSION_SECRET'), env('DASHBOARD_PASSWORD'), env('ADMIN_PASSWORD'), env('APPWRITE_API_KEY')];
   return crypto.createHash('sha256').update(`vv-session|${parts.some(Boolean) ? parts.map(x => x || '').join('|') : DEV_KEY}`).digest();
 };
 const sign = body => crypto.createHmac('sha256', sessionKey()).update(body).digest('base64url');

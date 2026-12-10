@@ -7,7 +7,7 @@ import { join } from 'node:path';
 
 const tmp = mkdtempSync(join(tmpdir(), 'vvu-'));
 Object.assign(process.env, { STORE_DIR: `${tmp}/store/`, INGEST_DIR: `${tmp}/ingest/`, SETTINGS_FILE: `${tmp}/settings.json`, POLICY_FILE: `${tmp}/policy.json`, TOURS_FILE: `${tmp}/tours.json`, MODEL_FILE: `${tmp}/model.json`, DATA_MODE: 'demo' });
-for (const k of ['DASHBOARD_PASSWORD', 'ADMIN_PASSWORD', 'SETUP_CODE', 'SUPABASE_URL', 'SUPABASE_SERVICE_ROLE_KEY', 'VERCEL']) delete process.env[k];
+for (const k of ['DASHBOARD_PASSWORD', 'ADMIN_PASSWORD', 'SETUP_CODE', 'APPWRITE_ENDPOINT', 'APPWRITE_PROJECT_ID', 'APPWRITE_API_KEY', 'VERCEL']) delete process.env[k];
 copyFileSync(new URL('../config/tours.json', import.meta.url), process.env.TOURS_FILE);
 const { setFetch } = await import('../server/lib/http.js');
 setFetch(async () => { throw new Error('blocked'); });

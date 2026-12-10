@@ -27,5 +27,11 @@
         }
       ]
     }
+  ],
+  "crons": [
+    {
+      "path": "/api/cron/nightly",
+      "schedule": "30 3 * * *"
+    }
   ]
 }

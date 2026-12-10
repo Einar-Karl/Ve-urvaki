@@ -16,7 +16,7 @@ who does it, and how to know it worked.
 |---|---|
 | Per-tour forecast at each meeting point from **5 sources** (ECMWF, ICON, GFS via Open-Meteo, plus MET Norway and Open-Meteo best-match; disagreement widens uncertainty) | **Writing back to Bókun** (moving bookings, promo codes, refunds): a person does it from the admin *To do* list |
 | Bookings from Bókun (⚠ field names unverified) or from CSV/API pushes | **Guest replies by SMS**, calendar invites, delivery receipts |
-| One-click duty-manager decisions, saved with the forecast on screen | **Individual user accounts.** One dashboard password and one admin password |
+| One-click duty-manager decisions, saved with the forecast on screen | |
 | Learning each tour's cancel threshold from those decisions (nightly) | **Revenue-recovery numbers** (64% rebook, 92%, 35%) are placeholder assumptions: replace with Arctic's real rates |
 | Accuracy report for the shadow period (`npm run report`) | Other factors beyond wind gusts in the *learned* model (rain, waves, road closures are shown but only gust is fitted) |
 | **Guest flow** (warning → rebook / other tour / voucher / refund / keep) in EN/DE/IS, **SMS (Twilio) + email (Resend)** with a dry-run default, seat holds | Push/SMS alerts to *staff* when a departure turns red |

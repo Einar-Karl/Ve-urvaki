@@ -49,7 +49,8 @@
       [s.brand.phone || s.brand.email, 'Add contact details for guests', 'Phone / email shown to guests who need help. Set them under Settings.', 'settings'],
     ];
     return [
-      o.ephemeralStorage ? h('div', { class: 'banner bad' }, h('div', {}, h('b', {}, 'Temporary storage (Vercel)'), h('p', {}, 'Guests, decisions, tours and settings are kept only in this server instance\'s temporary memory and are LOST when it restarts or scales. Use this deployment for a demo. For real use, run the Docker setup on a host with a disk, or connect a database.'))) : null,
+      o.ephemeralStorage ? h('div', { class: 'banner bad' }, h('div', {}, h('b', {}, 'Temporary storage (Vercel)'), h('p', {}, 'Guests, decisions, tours and settings are kept only in this server instance\'s temporary memory and are LOST when it restarts or scales. Connect Appwrite to keep them: set APPWRITE_ENDPOINT, APPWRITE_PROJECT_ID and APPWRITE_API_KEY and run npm run appwrite:setup once (see docs/VERCEL.md). Or run the Docker setup on a host with a disk.'))) : null,
+      o.storage && o.storage.backend === 'appwrite' && o.storage.lastError ? h('div', { class: 'banner bad' }, h('div', {}, h('b', {}, 'Database not reachable'), h('p', {}, `Saving to Appwrite failed (${o.storage.lastError}). ${o.storage.pending} change(s) are waiting on this server and will be retried on the next request.`))) : null,
       h('div', { class: `banner ${live ? 'good' : 'warn'}` }, h('div', {}, h('b', {}, live ? 'Guest messaging is LIVE' : 'Guest messaging is in DRY-RUN'), h('p', {}, live ? 'Messages are really sent by SMS and email.' : 'Messages are created and stored in the outbox so you can review them, but nothing is sent. Set MESSAGING_MODE=live on the server when ready.'))),
       h('div', { class: 'grid' },
         [['Tours', o.counts.tours, o.toursDemo ? 'example data' : 'configured'], ['Guests on file', o.counts.guests, 'contact details'], ['Awaiting guest reply', o.counts.awaitingGuest, 'notified, no choice yet'], ['Needs your action', o.counts.pending + o.counts.approved, `${o.counts.pending} new · ${o.counts.approved} to do`]].map(([l, v, n]) => h('div', { class: 'stat' }, h('div', { class: 'l' }, l), h('div', { class: 'v' }, v), h('div', { class: 'n' }, n)))),
@@ -292,9 +293,9 @@
     const draw = d => {
       const pending = d.users.filter(u => u.status === 'pending').length, signup = `${location.origin}/signup`;
       wrap.replaceChildren(...[
-        !d.persistent ? h('div', { class: 'banner bad' }, h('div', {}, h('b', {}, 'Aðgangar geymast ekki varanlega'), h('p', {}, 'Á Vercel án gagnagrunns hverfa aðgangar þegar þjónninn endurræsist. Tengdu Supabase (SUPABASE_URL og SUPABASE_SERVICE_ROLE_KEY) og keyrðu docs/sql/users.sql. Á meðan virkar DASHBOARD_PASSWORD sem varaleið.'))) : null,
+        !d.persistent ? h('div', { class: 'banner bad' }, h('div', {}, h('b', {}, 'Aðgangar geymast ekki varanlega'), h('p', {}, 'Á Vercel án gagnagrunns hverfa aðgangar þegar þjónninn endurræsist. Tengdu Appwrite (APPWRITE_ENDPOINT, APPWRITE_PROJECT_ID og APPWRITE_API_KEY) og keyrðu npm run appwrite:setup einu sinni. Á meðan virkar DASHBOARD_PASSWORD sem varaleið.'))) : null,
         h('div', { class: 'banner' }, h('div', {}, h('b', {}, 'Bjóða fólki'), h('p', {}, 'Sendu þeim nýskráningarhlekkinn. Nýir aðgangar bíða þar til þú samþykkir þá hér. '), h('div', { class: 'row', style: 'margin-top:8px' }, h('span', { class: 'mono small' }, signup), h('button', { class: 'btn sm', onclick: () => { navigator.clipboard && navigator.clipboard.writeText(signup); toast('Hlekkur afritaður'); } }, 'Afrita')))),
-        panel('Notendur', `${d.users.length} aðgangar${pending ? ` · ${pending} bíða samþykkis` : ''} · geymsla: ${d.storage === 'supabase' ? 'Supabase' : 'staðbundin'}`, null,
+        panel('Notendur', `${d.users.length} aðgangar${pending ? ` · ${pending} bíða samþykkis` : ''} · geymsla: ${d.storage === 'appwrite' ? 'Appwrite' : 'staðbundin'}`, null,
           table([{ h: 'Nafn', f: u => h('div', {}, h('b', {}, u.name || '–'), h('div', { class: 'small muted' }, u.email)) },
             { h: 'Hlutverk', f: u => sel({ admin: 'Admin', dashboard: 'Mælaborð' }, u.role, { onchange: e => put(u, { role: e.target.value }, 'Hlutverki breytt') }) },
             { h: 'Staða', f: u => pill(ST[u.status][0], ST[u.status][1]) },

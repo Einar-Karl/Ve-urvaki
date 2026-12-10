@@ -171,7 +171,7 @@ Webhook URLs must be public `https://` addresses.
 |---|---|---|
 | **Single-tenant** (one instance per operator) | Now | Docker image or Vercel. Data is isolated by design. Recommended for the first customers |
 | **Embedded** | Software vendors | Call `/conditions` and `/risk` from your back end with one key per operator instance; never call from a browser with a key |
-| **Multi-tenant SaaS** | Roadmap | Needs a tenant id on every record, a managed database (Postgres/Supabase) instead of file storage, and per-tenant keys and webhooks |
+| **Multi-tenant SaaS** | Roadmap | Needs a tenant id on every record, per-tenant separation in the database (Appwrite storage exists for one operator), and per-tenant keys and webhooks |
 
 ## 8. Security summary
 
