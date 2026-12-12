@@ -21,6 +21,8 @@
     "openapi": "node scripts/openapi.js"
   },
   "dependencies": {
+    "@neon/config": "^1.14.20",
+    "@neon/env": "^2.1.23",
     "@neondatabase/serverless": "^1.2.2"
   }
 }

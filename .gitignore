@@ -3,3 +3,4 @@ node_modules/
 *.log
 # runtime data pushed in through /api/ingest
 data/
+.neon
