@@ -3,20 +3,34 @@
 `vercel.json` + `api/index.js` run the whole app (dashboard, admin, guest pages, API) as one Vercel Function in the Dublin region.
 Every path is rewritten to the function, which does its own routing and login, exactly as it does locally.
 
-## Read this first: storage is temporary
+## Storage: add a Neon database or everything is temporary
 
-A Vercel Function has no durable disk. Veðurvaki writes guests, decisions, vouchers, API keys, tours, settings and camera config to files,
-and on Vercel those files live in `/tmp`, private to one function instance and **lost when the instance is recycled** (minutes to hours, or when it scales out to a second instance).
+A Vercel Function has no durable disk. Without a database, Veðurvaki writes to `/tmp`, private to one function instance and
+**lost when the instance is recycled** (minutes to hours, or when it scales out). The admin page shows a red banner while that is the case.
 
-| Works well on Vercel | Does not survive there |
-|---|---|
-| Dashboard with live weather, roads, bookings (Bókun), history | Guests, cases, vouchers, outbox, audit log |
-| Guest page rendering and the risk model | Decisions recorded by duty managers (so learning cannot work) |
-| Admin page (to look around and demo) | Edits to tours, settings, policy, cameras, API keys |
-| Weather/road connectors, sending messages (if configured) | Nightly training and the retention job (no background timers on Vercel) |
+**Fix: set `DATABASE_URL` to a Neon Postgres connection string** (free plan is enough to start).
+1. neon.tech → create a project, region closest to Dublin (e.g. `eu-central-1` Frankfurt or `eu-west-2` London). In Vercel you can instead use *Storage → Neon*, which sets `DATABASE_URL` for you.
+2. Copy the **pooled** connection string. In Vercel → Environment Variables add `DATABASE_URL` (mark it Sensitive) and redeploy.
+3. Nothing else: the tables `vv_store` and `vv_files` are created on first request.
 
-**Use Vercel for a demo or preview. For Arctic Adventures' real use run the Docker setup** (`docker compose up -d`) on a host with a disk, or
-add a database adapter for `server/lib/store.js` (Vercel Postgres/Blob/Supabase). The admin page shows a red "Temporary storage" banner while on Vercel.
+What is then kept in the database: user accounts, guests, cases, vouchers, outbox, audit log, API keys, webhooks, **and** the tours, settings,
+policy, cameras, learned thresholds and the ingest log (outcomes/bookings), which are copied to `vv_files` after each change.
+
+How it works and what to know:
+* Each request loads the latest records, and the response is held until its writes are in the database. If a save fails the caller gets **503** and nothing is kept.
+* Two requests changing the *same record* at the same moment: the last one wins. Different records never collide.
+* The ingest log and config files are stored as whole files, so two instances appending to the ingest log in the same second can lose one line. Fine for a few departures per day; not for bulk imports (use `scripts/import-csv.js` from one place).
+* Each request reads every row, which is fine for thousands of records. The audit log, outbox, `idempotency` and `webhook_deliveries` only grow: the retention job does not run on Vercel, so prune them from time to time.
+* Nightly training and the retention job still do not run on Vercel (no background timers). Run `train` from the admin page.
+* Neon's free plan suspends the database after 5 idle minutes; the first request after that takes about a second longer.
+
+| | Without `DATABASE_URL` | With `DATABASE_URL` |
+|---|---|---|
+| Dashboard, guest pages, risk model | works | works |
+| Accounts, guests, cases, decisions, audit | lost on recycle | kept |
+| Tours/settings/policy/cameras edits, ingest log | lost on recycle | kept |
+
+For Arctic Adventures' real use you can alternatively run the Docker setup (`docker compose up -d`) on a host with a disk, with or without a database.
 
 ## Deploy
 

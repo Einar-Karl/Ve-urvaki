@@ -19,5 +19,8 @@
     "import:bookings": "node scripts/import-csv.js bookings",
     "report": "node scripts/report.js",
     "openapi": "node scripts/openapi.js"
+  },
+  "dependencies": {
+    "@neondatabase/serverless": "^1.2.2"
   }
 }

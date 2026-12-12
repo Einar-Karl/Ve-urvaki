@@ -1,8 +1,7 @@
 // User accounts: sign-up, login and roles (admin / dashboard).
 //
 // Storage
-// - SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY set → table public.vv_users in Supabase (survives Vercel
-//   restarts; create it with docs/sql/users.sql). The service key stays on the server, never in the browser.
+// - DATABASE_URL set (Neon Postgres) → accounts are rows in vv_store (survive Vercel restarts; the table is created automatically).
 // - otherwise → the local JSON store (data/store/users.json). On Vercel that is TEMPORARY: accounts vanish.
 //
 // Rules
@@ -11,12 +10,11 @@
 // - Later sign-ups are "pending" until an admin approves them in admin → Users.
 // - Passwords: scrypt with a random salt. Never stored or logged in plain text.
 import crypto from 'node:crypto';
-import { col } from '../lib/store.js';
-import { fetchRaw } from '../lib/http.js';
+import { col, dbEnabled } from '../lib/store.js';
 import { newId, safeEq } from '../lib/tokens.js';
 
 const env = k => process.env[k];
-export const backend = () => (env('SUPABASE_URL') && env('SUPABASE_SERVICE_ROLE_KEY') ? 'supabase' : 'local');
+export const backend = () => (dbEnabled() ? 'neon' : 'local');
 export const ROLES = ['admin', 'dashboard'];
 export const STATUSES = ['active', 'pending', 'disabled'];
 
@@ -29,40 +27,14 @@ export async function verifyPassword(pw, stored) {
   return safeEq((await scrypt(String(pw), Buffer.from(salt, 'base64'))).toString('base64'), hash);
 }
 
-// ---------- storage backends ----------
-const local = () => col('users');
-async function sb(method, path, body) {
-  const r = await fetchRaw(`${env('SUPABASE_URL').replace(/\/$/, '')}/rest/v1/${path}`, {
-    method, headers: { apikey: env('SUPABASE_SERVICE_ROLE_KEY'), Authorization: `Bearer ${env('SUPABASE_SERVICE_ROLE_KEY')}`, 'Content-Type': 'application/json', Prefer: 'return=representation' },
-    body: body ? JSON.stringify(body) : undefined,
-  });
-  const text = await r.text();
-  if (!r.ok) throw new Error(`Supabase ${r.status}: ${text.slice(0, 200)}${r.status === 404 ? ' (has docs/sql/users.sql been run?)' : ''}`);
-  return text ? JSON.parse(text) : null;
-}
-const fromRow = r => r && ({ id: r.id, email: r.email, name: r.name || '', role: r.role, status: r.status, passwordHash: r.password_hash, createdAt: r.created_at, approvedBy: r.approved_by || null, lastLoginAt: r.last_login_at || null });
-const toRow = u => ({ id: u.id, email: u.email, name: u.name, role: u.role, status: u.status, password_hash: u.passwordHash, created_at: u.createdAt, approved_by: u.approvedBy, last_login_at: u.lastLoginAt });
-
-export async function allUsers() {
-  if (backend() === 'supabase') return (await sb('GET', 'vv_users?select=*&order=created_at.asc')).map(fromRow);
-  return local().all().sort((a, b) => a.createdAt.localeCompare(b.createdAt));
-}
-export async function getUser(id) {
-  if (backend() === 'supabase') return fromRow((await sb('GET', `vv_users?id=eq.${encodeURIComponent(id)}&select=*`))[0]);
-  return local().get(id);
-}
-async function byEmail(email) {
-  if (backend() === 'supabase') return fromRow((await sb('GET', `vv_users?email=eq.${encodeURIComponent(email)}&select=*`))[0]);
-  return local().find(u => u.email === email)[0] || null;
-}
-async function save(u, isNew) {
-  if (backend() === 'supabase') { await (isNew ? sb('POST', 'vv_users', toRow(u)) : sb('PATCH', `vv_users?id=eq.${encodeURIComponent(u.id)}`, toRow(u))); return u; }
-  return local().put(u);
-}
-async function drop(id) {
-  if (backend() === 'supabase') { await sb('DELETE', `vv_users?id=eq.${encodeURIComponent(id)}`); return true; }
-  return local().remove(id);
-}
+// ---------- storage ----------
+// Accounts live in the shared store (server/lib/store.js): files locally, the Neon/Postgres table vv_store when DATABASE_URL is set.
+const users = () => col('users');
+export async function allUsers() { return users().all().sort((a, b) => a.createdAt.localeCompare(b.createdAt)); }
+export async function getUser(id) { return users().get(id); }
+async function byEmail(email) { return users().find(u => u.email === email)[0] || null; }
+async function save(u) { return users().put(u); }
+async function drop(id) { return users().remove(id); }
 
 // ---------- public operations ----------
 export const publicUser = u => u && { id: u.id, email: u.email, name: u.name, role: u.role, status: u.status, createdAt: u.createdAt, approvedBy: u.approvedBy, lastLoginAt: u.lastLoginAt };
@@ -83,7 +55,7 @@ export async function signup({ email, name, password, setupCode } = {}) {
   if (await byEmail(email)) throw Object.assign(new Error('Aðgangur með þessu netfangi er þegar til.'), { status: 409 });
   const u = { id: newId('usr_'), email, name: String(name || '').trim().slice(0, 80), role: first ? 'admin' : 'dashboard', status: first ? 'active' : 'pending',
     passwordHash: await hashPassword(String(password)), createdAt: new Date().toISOString(), approvedBy: first ? 'setup' : null, lastLoginAt: null };
-  await save(u, true);
+  await save(u);
   return publicUser(u);
 }
 

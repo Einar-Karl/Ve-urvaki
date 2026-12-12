@@ -28,6 +28,7 @@ import { getWarnings } from './services/warnings.js';
 import { getObservations } from './services/observations.js';
 import { publicList as camerasPublic, snapshot as cameraSnapshot } from './services/cameras.js';
 import { loadModel } from './services/model.js';
+import { dbEnabled, hydrate, flush, lastWriteError, discardPending } from './lib/store.js';
 import { readTours, buildSites, sitesSignature } from './lib/sites.js';
 import { check as checkAuth, isPublic as isPublicPath, login as checkLogin, makeSession, sessionCookie } from './lib/auth.js';
 import { scheduleNightly } from './services/train.js';
@@ -82,7 +83,7 @@ async function body(req, limit = 1e6) {
 
 // The request handler is exported on its own so Vercel can call it as a function (api/index.js);
 // createServer() wraps it for local use and Docker.
-export const handler = async (req, res) => {
+const route = async (req, res) => {
     const url = new URL(req.url, 'http://x');
     const p = url.pathname, mode = url.searchParams.get('mode') || process.env.DATA_MODE || 'auto';
     try {
@@ -90,7 +91,7 @@ export const handler = async (req, res) => {
       if ((p === '/login' || p === '/signup') && req.method === 'GET') return send(res, 200, await readFile(join(ROOT, `${p.slice(1)}.html`)), 'text/html; charset=utf-8');
       if (p === '/api/setup' && req.method === 'GET') {
         const backend = users.backend();
-        return send(res, 200, { needsSetup: await users.needsSetup(), storage: backend, persistent: backend === 'supabase' || !process.env.VERCEL, setupCodeConfigured: !!(process.env.SETUP_CODE || process.env.ADMIN_PASSWORD || process.env.DASHBOARD_PASSWORD) });
+        return send(res, 200, { needsSetup: await users.needsSetup(), storage: backend, persistent: backend === 'neon' || !process.env.VERCEL, setupCodeConfigured: !!(process.env.SETUP_CODE || process.env.ADMIN_PASSWORD || process.env.DASHBOARD_PASSWORD) });
       }
       if (p === '/api/signup' && req.method === 'POST') {
         if (!String(req.headers['content-type'] || '').includes('application/json')) return send(res, 415, { error: 'Content-Type must be application/json' });
@@ -178,10 +179,35 @@ export const handler = async (req, res) => {
       fail(res, e, e instanceof HttpError ? e.code : e instanceof SyntaxError ? 400 : 502);
     }
 };
+// With a database (DATABASE_URL): load the latest records before routing, and hold the response until every write
+// this request made is in the database. A serverless function may be frozen the moment the response ends, so
+// writes cannot be left for later. If the database refuses a write, a changing request gets 503 instead of a false "ok".
+export const handler = async (req, res) => {
+  const path = (req.url || '').split('?')[0];
+  if (!dbEnabled() || path === '/healthz' || path.startsWith('/src/')) return route(req, res);
+  const writeHead = res.writeHead.bind(res), end = res.end.bind(res);
+  let held = null;
+  res.writeHead = (...a) => { held = a; return res; };
+  res.end = (...a) => {
+    flush().then(async () => {
+      if (held && lastWriteError() && !['GET', 'HEAD'].includes(req.method)) {
+        await discardPending().catch(() => {});
+        writeHead(503, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+        return end(JSON.stringify({ error: 'Gat ekki vistað í gagnagrunn. Reyndu aftur. / Could not save to the database; please retry.' }));
+      }
+      if (held) writeHead(...held);
+      end(...a);
+    });
+    return res;
+  };
+  try { await hydrate(); } catch (e) { console.error('[store] database unreachable:', e.message); return send(res, 503, { error: 'database unavailable' }); }
+  return route(req, res);
+};
 export const createServer = () => http.createServer(handler);
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const port = +process.env.PORT || 8080;
+  if (dbEnabled()) await hydrate().catch(e => { console.error('Cannot reach the database (DATABASE_URL):', e.message); process.exit(1); });
   createServer().listen(port, () => {
     console.log(`Veðurvaki → http://localhost:${port}  (DATA_MODE=${process.env.DATA_MODE || 'auto'})`);
     scheduleRetention(); scheduleWebhooks(); scheduleWatcher();
