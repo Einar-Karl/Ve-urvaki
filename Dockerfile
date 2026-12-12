@@ -1,7 +1,8 @@
 FROM node:22-alpine
 ENV NODE_ENV=production
 WORKDIR /app
-COPY package.json index.html admin.html guest.html ./
+COPY package.json package-lock.json index.html admin.html guest.html ./
+RUN npm ci --omit=dev
 COPY server ./server
 COPY src ./src
 COPY scripts ./scripts
