@@ -28,8 +28,8 @@ const sign = body => crypto.createHmac('sha256', sessionKey()).update(body).dige
 // Which role do these credentials give? null = wrong.
 export function login(user, pass) {
   const dash = env('DASHBOARD_PASSWORD'), adm = env('ADMIN_PASSWORD'), c = { user: String(user ?? ''), pass: String(pass ?? '') };
-  if (adm && matches(c, env('ADMIN_USER') || 'admin', adm)) return 'admin';
-  if (dash && matches(c, env('DASHBOARD_USER') || 'arctic', dash)) return adm ? 'dashboard' : 'admin';   // no separate admin password: the dashboard login runs admin too
+  if (adm && matches(c, adminUser(), adm)) return 'admin';
+  if (dash && matches(c, dashUser(), dash)) return adm ? 'dashboard' : 'admin';   // no separate admin password: the dashboard login runs admin too
   return null;
 }
 // extra: { uid, h } for user accounts (h = tail of the password hash, so a password change ends old sessions)
@@ -56,7 +56,12 @@ function basic(req) {
   const [u, ...rest] = Buffer.from(h.slice(6), 'base64').toString().split(':');
   return { user: u, pass: rest.join(':') };
 }
-const matches = (c, user, pass) => c && pass != null && safeEq(c.user, user) && safeEq(c.pass, pass);
+// Usernames ignore case and spaces at the ends (people type their email as a username).
+const normUser = u => String(u ?? '').trim().toLowerCase();
+const matches = (c, user, pass) => c && pass != null && safeEq(normUser(c.user), normUser(user)) && safeEq(c.pass, pass);
+// ADMIN_USERNAME / DASHBOARD_USERNAME are accepted as aliases (an easy name to guess in Vercel).
+const adminUser = () => env('ADMIN_USER') || env('ADMIN_USERNAME') || 'admin';
+const dashUser = () => env('DASHBOARD_USER') || env('DASHBOARD_USERNAME') || 'arctic';
 
 export async function check(req, p) {
   if (isPublic(p)) return { ok: true, who: 'public' };
@@ -83,8 +88,8 @@ export async function check(req, p) {
     return { ok: false, realm: 'Veðurvaki Admin', status: 403, reason: 'this login cannot open the admin page; log in with the admin user' };
   }
   const c = basic(req);
-  const dashOk = () => dash && matches(c, env('DASHBOARD_USER') || 'arctic', dash);
-  const admOk = () => adm && matches(c, env('ADMIN_USER') || 'admin', adm);
+  const dashOk = () => dash && matches(c, dashUser(), dash);
+  const admOk = () => adm && matches(c, adminUser(), adm);
 
   // Open (development) only when nothing at all is configured: no passwords, no accounts, not on Vercel.
   const open = async () => !dash && !adm && !env('VERCEL') && await needsSetup().catch(() => false);

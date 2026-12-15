@@ -60,3 +60,15 @@ test('HTTP: setup code → first admin; next sign-up pending until approved; dis
     assert.equal((await post('/api/login', { user: 'me@x.is', password: 'brandnewpass1' })).status, 200);
   } finally { srv.close(); delete process.env.SETUP_CODE; }
 });
+
+test('env admin login: ADMIN_USERNAME alias, email usernames ignore case', async () => {
+  const { login } = await import('../server/lib/auth.js');
+  Object.assign(process.env, { ADMIN_USERNAME: 'Boss@Example.is', ADMIN_PASSWORD: 'pw-123456' });
+  try {
+    assert.equal(login(' boss@example.IS ', 'pw-123456'), 'admin');
+    assert.equal(login('admin', 'pw-123456'), null);
+    assert.equal(login('boss@example.is', 'wrong'), null);
+    process.env.ADMIN_USER = 'einkjon@example.com';   // ADMIN_USER wins over the alias
+    assert.equal(login('einkjon@example.com', 'pw-123456'), 'admin');
+  } finally { for (const k of ['ADMIN_USERNAME', 'ADMIN_USER', 'ADMIN_PASSWORD']) delete process.env[k]; }
+});
