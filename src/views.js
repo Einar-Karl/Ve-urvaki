@@ -157,6 +157,7 @@ function drawDetail(all){
         <div class="oc ${R.status==="cancel"?"hl":""}" style="color:var(--cancel)"><div class="l">Aflýst</div><div class="v">${pct(R.cancel)}</div><div class="u">±${Math.round(R.unc*100)} prósentustig</div></div>
        </div></div>
       <div><h3>Spá yfir ferðartímann · ráðandi þáttur</h3>${chartFor(d)}</div>
+      ${wxBlock(d)}
       ${cameraBlock(t)}
       <div><h3>Hvað ræður spánni</h3>
        <table class="fx"><tr><th>Þáttur</th><th class="num">Hámark í ferð</th><th class="num">Áhættubil</th><th class="num">Vægi</th></tr>${fx}</table>
@@ -310,16 +311,44 @@ function decisionBlock(d){
     <p class="note" style="margin-top:6px">${last?`Skráð: <b>${lab[last.outcome]||esc(last.outcome)}</b>${last.decidedBy?" · "+esc(last.decidedBy):""} · ${String(when.getUTCHours()).padStart(2,"0")}:${String(when.getUTCMinutes()).padStart(2,"0")}. `:"Engin ákvörðun skráð. "}${hint}</p></div>`;
 }
 
+// ---------- weather at the site, hour by hour around the departure
+function wxBlock(d){
+  const t=d.t,site=LIVE&&LIVE["tour:"+t.id]?"tour:"+t.id:t.r,from=Math.max(0,d.h-2),to=Math.min(71,d.h+t.dur+2),hrs=[];
+  for(let h=from;h<=to;h++)hrs.push(h);
+  const n=v=>String(Math.round(v)).replace("-","−"),f1=v=>String(Math.round(v*10)/10).replace(".",",");
+  const arrow=dir=>`<span class="wdir" style="transform:rotate(${Math.round(((dir||0)+180)%360)}deg)" aria-hidden="true">↑</span>`;
+  const W=hrs.map(h=>[h,wx(site,h)]),inTour=h=>h>=d.h&&h<d.h+t.dur;
+  const row=(lab,fn)=>`<tr><th>${lab}</th>${W.map(([h,w])=>`<td class="${inTour(h)?"in":""}">${fn(w)}</td>`).join("")}</tr>`;
+  return `<div><h3>Veður á staðnum · ${esc(REG[t.r]?REG[t.r].n:"")}</h3><div class="wxtab"><table>
+    <tr><th></th>${W.map(([h])=>`<td class="hh ${inTour(h)?"in":""}">${hhmm(h).slice(0,2)}</td>`).join("")}</tr>
+    ${row("Hiti °C",w=>`<b style="color:${w.t<0?"#3d85c6":"inherit"}">${n(w.t)}°</b>`)}
+    ${row("Vindur m/s",w=>`${arrow(w.dir)} ${n(w.w)}`)}
+    ${row("Hviður m/s",w=>`<span class="${w.g>=27?"over":w.g>=20?"warnv":""}">${n(w.g)}</span>`)}
+    ${row("Úrkoma mm",w=>w.p>=0.1?f1(w.p):"·")}
+    ${row("Ský %",w=>n(w.c))}
+  </table></div><p class="note" style="margin-top:4px">Skyggðir dálkar = ferðartíminn. Klukkustundir að íslenskum tíma.</p></div>`;
+}
+
 // ---------- cameras
 // Image cameras are relayed by the server (/api/cameras/<id>/snapshot), refreshed once a minute while the
 // panel is on screen. Page cameras (Vegagerðin, Met Office…) are plain links that open in a new tab.
 let camTimers=[],camUrls=[];
+const kmBetween=(a,b)=>{const R=6371,r=x=>x*Math.PI/180,dLa=r(b[1]-a[1]),dLo=r(b[0]-a[0]);const q=Math.sin(dLa/2)**2+Math.cos(r(a[1]))*Math.cos(r(b[1]))*Math.sin(dLo/2)**2;return 2*R*Math.asin(Math.sqrt(q))};
+const NEAR_KM=80;
+function camFig(c,km){return `<figure class="cam" data-cam="${esc(c.id)}"><a class="camimg" target="_blank" rel="noopener"><span class="camstate">Sæki mynd…</span></a><figcaption><b>${esc(c.name)}</b>${km!=null?` <span class="km">${km<1?"við staðinn":Math.round(km)+" km frá"}</span>`:""} <span class="age"></span></figcaption></figure>`}
 function cameraBlock(t){
   const mine=CAMERAS.filter(c=>(c.tours||[]).some(x=>String(x)===String(t.id)));
-  const imgs=mine.filter(c=>c.type==="image"),pages=[...mine.filter(c=>c.type==="page"),...CAMERAS.filter(c=>c.type==="page"&&c.global&&!mine.includes(c))];
-  const figs=imgs.map(c=>`<figure class="cam" data-cam="${esc(c.id)}"><a class="camimg" target="_blank" rel="noopener"><span class="camstate">Sæki mynd…</span></a><figcaption><b>${esc(c.name)}</b> <span class="age"></span></figcaption></figure>`).join("");
-  const links=pages.map(c=>`<a class="btn sm" href="${esc(c.url)}" target="_blank" rel="noopener noreferrer" title="${esc(c.attribution||"")}">${esc(c.name)} ↗</a>`).join("");
-  return `<div><h3>Myndavélar</h3>${figs?`<div class="cams">${figs}</div>`:`<p class="note">Engin myndavél tengd þessari ferð. Bættu við í Stjórnun → Cameras.</p>`}${links?`<div class="camlinks">${links}</div>`:""}</div>`;
+  // nearest cameras by position (any camera with lat/lon), closest first, within NEAR_KM
+  const near=t.ll?CAMERAS.filter(c=>Number.isFinite(c.lat)&&!mine.includes(c)).map(c=>({c,km:kmBetween(t.ll,[c.lon,c.lat])})).filter(x=>x.km<=NEAR_KM).sort((a,b)=>a.km-b.km).slice(0,3):[];
+  const kmOf=c=>Number.isFinite(c.lat)&&t.ll?kmBetween(t.ll,[c.lon,c.lat]):null;
+  const imgs=[...mine.filter(c=>c.type==="image").map(c=>[c,kmOf(c)]),...near.filter(x=>x.c.type==="image").map(x=>[x.c,x.km])];
+  const nearPages=near.filter(x=>x.c.type==="page");
+  const pages=[...mine.filter(c=>c.type==="page"),...CAMERAS.filter(c=>c.type==="page"&&c.global&&!mine.includes(c)&&!near.some(x=>x.c===c))];
+  const figs=imgs.map(([c,km])=>camFig(c,km)).join("");
+  const nearLinks=nearPages.map(({c,km})=>`<a class="btn sm near" href="${esc(c.url)}" target="_blank" rel="noopener noreferrer" title="${esc(c.attribution||"")}">◉ ${esc(c.name)} · ${Math.round(km)} km ↗</a>`).join("");
+  const links=pages.map(c=>`<a class="btn sm" href="${esc(c.url)}" target="_blank" rel="noopener noreferrer" title="${esc(c.attribution||"")}">${esc(c.name.replace(/\s*\(.*\)\s*$/,""))} ↗</a>`).join("");
+  const none=!figs&&!nearLinks?`<p class="note">Engin myndavél nálægt ${esc(t.name)} (innan ${NEAR_KM} km). Bættu við myndavél með staðsetningu í Stjórnun → Cameras.</p>`:"";
+  return `<div><h3>Myndavélar${figs||nearLinks?" · næst staðnum":""}</h3>${figs?`<div class="cams">${figs}</div>`:""}${nearLinks?`<div class="camlinks">${nearLinks}</div>`:""}${none}${links?`<div class="camlinks other"><span class="note">Almennar:</span>${links}</div>`:""}</div>`;
 }
 function startCams(root){
   camTimers.forEach(clearInterval);camTimers=[];camUrls.forEach(u=>URL.revokeObjectURL(u));camUrls=[];

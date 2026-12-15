@@ -64,6 +64,6 @@ const deadline=h=>h-((h%24)>=12?6:(h%24)+6);
 const D=()=>DEPS.map(x=>({...x,R:risk(x.t,x.h)}));
 
 // Inverse-distance weighted wind field between the regional forecasts
-function idw(lon,lat,h){let sw=0,acc={w:0,g:0,dir_x:0,dir_y:0};for(const r in REG){const [x,y]=REG[r].ll;const d=Math.hypot((lon-x)*.45,lat-y)+.05;const wgt=1/(d*d);const W=wx(r,h);
-  sw+=wgt;acc.w+=W.w*wgt;acc.g+=W.g*wgt;acc.dir_x+=Math.cos(W.dir*Math.PI/180)*wgt;acc.dir_y+=Math.sin(W.dir*Math.PI/180)*wgt}
-  return {w:acc.w/sw,g:acc.g/sw,dir:Math.atan2(acc.dir_y,acc.dir_x)*180/Math.PI}}
+function idw(lon,lat,h){let sw=0,acc={w:0,g:0,t:0,p:0,c:0,dir_x:0,dir_y:0};for(const r in REG){const [x,y]=REG[r].ll;const d=Math.hypot((lon-x)*.45,lat-y)+.05;const wgt=1/(d*d);const W=wx(r,h);
+  sw+=wgt;acc.w+=W.w*wgt;acc.g+=W.g*wgt;acc.t+=(W.t||0)*wgt;acc.p+=(W.p||0)*wgt;acc.c+=(W.c||0)*wgt;acc.dir_x+=Math.cos(W.dir*Math.PI/180)*wgt;acc.dir_y+=Math.sin(W.dir*Math.PI/180)*wgt}
+  return {w:acc.w/sw,g:acc.g/sw,t:acc.t/sw,p:acc.p/sw,c:acc.c/sw,dir:Math.atan2(acc.dir_y,acc.dir_x)*180/Math.PI}}

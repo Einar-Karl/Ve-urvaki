@@ -81,3 +81,10 @@ a VPN (WireGuard or Tailscale) so the camera is never exposed to the internet.
   events; connecting those to alerts would be a separate piece of work.)
 * It does not decide anything by itself. A picture can show fog or an empty car park, but not whether a guide is on site or conditions are safe on the ice.
   Use it next to the forecast and your guides' judgement, never instead of them.
+
+## Nearest camera to a departure
+
+Give a camera a **latitude and longitude** in Admin → Cameras (or press "Use the location of the first ticked tour").
+It then shows as a pin on the map, as a quick-pick chip above the map, and in every departure's detail panel as
+"Myndavélar · næst staðnum" when it is within 80 km of the tour, closest first with the distance. Image cameras show
+a live snapshot there (refreshed about once a minute); page cameras show a link with the distance.

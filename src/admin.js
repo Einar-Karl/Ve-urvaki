@@ -382,19 +382,23 @@
     const edit = guard(async c => {
       const isNew = !c, v = c || { type: 'image', source: 'own', own: true, refreshSec: 60, tours: [], enabled: true };
       const f = { id: inp(v.id, { disabled: !isNew, placeholder: 'glacier-car-park' }), name: inp(v.name, { placeholder: 'Glacier car park' }), type: sel({ image: 'Image snapshot (our own camera)', page: 'Link to a public page' }, v.type), source: sel(SRC, v.source), url: inp(v.url, { placeholder: 'https://…' }),
-        refresh: inp(v.refreshSec || 60, { type: 'number', min: 15, max: 3600 }), auth: inp(v.authEnv || '', { placeholder: 'CAM_GLACIER_AUTH' }), attr: inp(v.attribution || ''), perm: inp(v.permission || '', { placeholder: 'Licence or written permission that allows showing this image' }) };
+        refresh: inp(v.refreshSec || 60, { type: 'number', min: 15, max: 3600 }), auth: inp(v.authEnv || '', { placeholder: 'CAM_GLACIER_AUTH' }), attr: inp(v.attribution || ''), perm: inp(v.permission || '', { placeholder: 'Licence or written permission that allows showing this image' }),
+        lat: inp(v.lat ?? '', { type: 'number', step: 'any', placeholder: '64.2559' }), lon: inp(v.lon ?? '', { type: 'number', step: 'any', placeholder: '-21.1295' }) };
       const own = h('input', { type: 'checkbox', checked: v.own !== false && v.type === 'image' }), glob = h('input', { type: 'checkbox', checked: !!v.global });
       const picked = new Set((v.tours || []).map(Number));
       const tourBoxes = h('div', { class: 'tags' }, tourList.map(t => h('label', { class: 'check small' }, h('input', { type: 'checkbox', checked: picked.has(t.id), onchange: e => (e.target.checked ? picked.add(t.id) : picked.delete(t.id)) }), t.name)));
       const prev = h('div');
       dialog(isNew ? 'Add camera' : `Edit · ${v.name}`, h('div', {}, h('div', { class: 'form' }, field('ID', f.id, 'Short name, lowercase'), field('Name', f.name), field('Type', f.type), field('Source', f.source), field('Address (URL)', f.url, 'Image: the snapshot (JPEG) address. Page: the web page', true),
         field('Refresh (seconds)', f.refresh, 'Image cameras only, 15–3600'), field('Login variable', f.auth, 'Name of a variable in .env holding the full Authorization header value, e.g. Basic dXNlcjpwdw==. Never paste passwords here'),
+        field('Latitude (breidd)', f.lat, 'Where the camera is. Used for the map pin and "nearest camera" on each departure'), field('Longitude (lengd)', f.lon, h('a', { href: '#', onclick: e => { e.preventDefault(); const t = tourList.find(x => picked.has(x.id)) || null; if (!t || !Number.isFinite(+t.lat)) return toast('Tick a tour below first', true); f.lat.value = t.lat; f.lon.value = t.lon; } }, 'Use the location of the first ticked tour')),
         field('Credit shown', f.attr), field('Permission (third-party images only)', f.perm, 'Required if this is not our own camera', true),
         h('label', { class: 'check full' }, own, 'This is our own camera'), h('label', { class: 'check full' }, glob, 'Show as a link for everyone (dashboard footer), not for specific tours'),
         h('div', { class: 'full' }, h('b', {}, 'Show on these tours'), tourBoxes)), prev),
         [{ label: 'Cancel', run: () => true }, { label: 'Save and test', primary: true, run: guard(async () => {
           const cam = { ...(c || {}), id: f.id.value.trim(), name: f.name.value.trim(), type: f.type.value, source: f.source.value, url: f.url.value.trim(), attribution: f.attr.value, own: own.checked, global: glob.checked, tours: [...picked], enabled: true };
           if (cam.type === 'image') { cam.refreshSec = +f.refresh.value || 60; cam.permission = f.perm.value; } else { delete cam.refreshSec; delete cam.permission; }
+          const la = parseFloat(f.lat.value), lo = parseFloat(f.lon.value);
+          if (Number.isFinite(la) && Number.isFinite(lo)) { cam.lat = la; cam.lon = lo; } else { delete cam.lat; delete cam.lon; }
           if (f.auth.value.trim()) cam.authEnv = f.auth.value.trim(); else delete cam.authEnv;
           await api('POST', '/cameras', cam); toast('Camera saved'); load();
           if (cam.type === 'image') { const r = await api('POST', `/cameras/${cam.id}/test`, {}); toast(r.ok ? `Test OK (${Math.round(r.bytes / 1024)} KB)` : `Saved, but the test failed: ${r.error}`, !r.ok); }

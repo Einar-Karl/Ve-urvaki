@@ -1,5 +1,5 @@
 // A coarse forecast grid over Iceland for the map's wind layer: one Open-Meteo multi-location request
-// (best-match model), cached 30 minutes. ~100 points × 72 h × 3 values keeps the payload small.
+// (best-match model), cached 30 minutes. ~100 points × 72 h × 6 values (wind, gust, direction, temperature, precipitation, cloud) keeps the payload small.
 import { memo } from '../lib/cache.js';
 import { getJson } from '../lib/http.js';
 import { round, utcMidnight, hourKeys } from '../lib/time.js';
@@ -17,13 +17,13 @@ export async function getGrid({ now = new Date(), hours = 72, mode = process.env
   try {
     return await memo(`grid:${keys[0]}:${hours}`, (process.env.OPENMETEO_API_KEY ? 30 : 120) * 60e3, async () => {
       const key = process.env.OPENMETEO_API_KEY;
-      const q = new URLSearchParams({ latitude: pts.map(p => p[0]).join(','), longitude: pts.map(p => p[1]).join(','), hourly: 'wind_gusts_10m,wind_speed_10m,wind_direction_10m', wind_speed_unit: 'ms', timezone: 'GMT', forecast_days: String(Math.ceil(hours / 24) + 1), ...(key ? { apikey: key } : {}) });
+      const q = new URLSearchParams({ latitude: pts.map(p => p[0]).join(','), longitude: pts.map(p => p[1]).join(','), hourly: 'wind_gusts_10m,wind_speed_10m,wind_direction_10m,temperature_2m,precipitation,cloud_cover', wind_speed_unit: 'ms', timezone: 'GMT', forecast_days: String(Math.ceil(hours / 24) + 1), ...(key ? { apikey: key } : {}) });
       const j = await getJson(`https://${key ? 'customer-' : ''}api.open-meteo.com/v1/forecast?${q}`, { timeout: 20000 });
       const list = Array.isArray(j) ? j : [j];
       const points = list.map((loc, i) => {
         const h = loc.hourly || {}, idx = new Map((h.time || []).map((t, k) => [t.slice(0, 13), k]));
         const pick = (arr, k) => (idx.has(k) && arr ? round(arr[idx.get(k)]) : null);
-        return { lat: pts[i][0], lon: pts[i][1], g: keys.map(k => pick(h.wind_gusts_10m, k)), w: keys.map(k => pick(h.wind_speed_10m, k)), dir: keys.map(k => pick(h.wind_direction_10m, k)) };
+        return { lat: pts[i][0], lon: pts[i][1], g: keys.map(k => pick(h.wind_gusts_10m, k)), w: keys.map(k => pick(h.wind_speed_10m, k)), dir: keys.map(k => pick(h.wind_direction_10m, k)), t: keys.map(k => pick(h.temperature_2m, k)), p: keys.map(k => pick(h.precipitation, k)), c: keys.map(k => pick(h.cloud_cover, k)) };
       });
       return { mode: 'live', start: start.toISOString(), hours, source: 'openmeteo', attribution: 'Weather data by Open-Meteo.com', points };
     });

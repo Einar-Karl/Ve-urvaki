@@ -279,3 +279,27 @@ figure.cam .age{color:var(--muted);font-family:var(--mono);font-size:11.5px}figu
 
 /* official warnings (Veðurstofan) */
 .pill.warn-yellow{background:#f6e27a;color:#3b3000}.pill.warn-orange{background:#f39b3c;color:#2b1400}.pill.warn-red{background:#c62f22;color:#fff}
+
+/* ---------- map quick picks (regions, cameras, time) ---------- */
+.mapquick,.tquick{display:flex;gap:6px;flex-wrap:wrap;align-items:center;padding:8px 18px;border-bottom:1px solid var(--line);background:var(--sunk)}
+.tquick{border-bottom:0;border-top:1px solid var(--line);padding-top:6px}
+.mapquick:empty,.tquick:empty{display:none}
+.mapquick .lbl,.tquick .lbl{font-size:11.5px;color:var(--muted);margin-right:2px}
+.mapquick .sep{width:1px;align-self:stretch;background:var(--line);margin:0 4px}
+.qchip{font:600 12px var(--body);border:1px solid var(--line-strong);background:var(--panel);color:var(--ink);border-radius:999px;padding:4px 10px;cursor:pointer;text-decoration:none;white-space:nowrap}
+.qchip:hover{border-color:var(--accent);color:var(--accent)}
+.qchip.on{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.qchip.risk{border-color:var(--cancel);color:var(--cancel)}
+.qchip.cam::before{content:"◉ ";color:var(--accent)}
+@media (max-width:560px){.mapquick,.tquick{padding:8px 12px}}
+.cam figcaption .km{font-size:11.5px;color:var(--accent);font-weight:600}
+.camlinks .btn.near{border-color:var(--accent);color:var(--accent)}
+.camlinks.other{align-items:center}.camlinks.other .note{margin:0 4px 0 0}
+.mapquick .brk{flex-basis:100%;height:0}
+.wxlabel span{display:inline-block;min-width:30px;padding:1px 5px;border-radius:9px;font:600 11px var(--body);text-align:center;box-shadow:0 1px 2px rgba(0,0,0,.25);opacity:.92}
+.wxline{color:var(--muted);font-size:11.5px}
+.wxtab{overflow-x:auto}.wxtab table{border-collapse:collapse;font-size:12px;width:100%;font-variant-numeric:tabular-nums}
+.wxtab th{text-align:left;font-weight:500;color:var(--muted);padding:3px 8px 3px 0;white-space:nowrap}
+.wxtab td{text-align:center;padding:3px 4px;white-space:nowrap}.wxtab td.in{background:var(--sunk)}.wxtab td.hh{color:var(--muted);font-size:11px}
+.wxtab .over{color:var(--cancel);font-weight:700}.wxtab .warnv{color:var(--change);font-weight:600}
+.wdir{display:inline-block;color:var(--muted);font-size:11px}

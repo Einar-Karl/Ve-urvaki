@@ -1,7 +1,7 @@
 // App state, top-level render and event wiring.
 let hour=10,selKey=null;const done=new Set();let lang="en";
 
-const setTime=()=>{document.getElementById("tm").textContent=`${dayLbl(hour)} · ${hhmm(hour)}`};
+const setTime=()=>{document.getElementById("tm").textContent=`${dayLbl(hour)} · ${hhmm(hour)}`;if(typeof drawTimeQuick==="function"&&START)drawTimeQuick()};
 
 function render(keepScroll){
   setTime();
@@ -21,5 +21,5 @@ $("reCheck").onclick=()=>{$("reCheck").disabled=true;loadHealth(true).finally(()
 (async function init(){
   await loadData();
   hour=clamp(NOW+2,0,71);document.getElementById("hour").value=hour;
-  render();drawConnections();
+  render();drawConnections();drawMapQuick();
 })();
