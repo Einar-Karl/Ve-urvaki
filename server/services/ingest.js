@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 const DIR = process.env.INGEST_DIR || fileURLToPath(new URL('../../data/ingest/', import.meta.url));
 export const KINDS = ['outcomes', 'bookings', 'events', 'guests'];
 const OUTCOMES = ['ran', 'cancelled', 'changed'];
+export const AURORA = ['yes', 'faint', 'no'];   // "Sáust norðurljós?" on aurora tours
 
 export function validate(kind, rec) {
   if (rec == null || typeof rec !== 'object' || Array.isArray(rec)) return 'record must be an object';
@@ -16,6 +17,7 @@ export function validate(kind, rec) {
     if (!rec.tourId && !rec.tour) return 'tourId (or tour) is required';
     if (!rec.departure || Number.isNaN(Date.parse(rec.departure))) return 'departure must be an ISO date-time';
     if (!OUTCOMES.includes(rec.outcome)) return `outcome must be one of ${OUTCOMES.join(', ')}`;
+    if (rec.aurora != null && !AURORA.includes(rec.aurora)) return `aurora must be one of ${AURORA.join(', ')}`;
   }
   if (kind === 'bookings') {
     if (!rec.tourId && !rec.tour) return 'tourId (or tour) is required';

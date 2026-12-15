@@ -184,6 +184,7 @@ function drawDetail(all){
   el.querySelectorAll(".act .btn").forEach(b=>b.onclick=()=>{done.add(b.dataset.k);drawDetail(D())});
   el.querySelectorAll(".tabs button").forEach(b=>b.onclick=()=>{lang=b.dataset.l;drawDetail(D())});
   el.querySelectorAll(".decide .btn").forEach(b=>b.onclick=()=>recordOutcome(d,b.dataset.o));
+  el.querySelectorAll(".aurq .btn").forEach(b=>b.onclick=()=>recordAurora(d,b.dataset.au));
   startCams(el);
 }
 
@@ -310,7 +311,35 @@ function decisionBlock(d){
   return `<div><h3>Ákvörðun vaktstjóra</h3>
     <div class="decide"><input id="who" class="who" placeholder="Nafn vaktstjóra" value="${esc(who)}" aria-label="Nafn vaktstjóra"${off}>
     <button class="btn" data-o="cancelled"${off}>Staðfesta aflýsingu</button><button class="btn" data-o="ran"${off}>Staðfesta brottför</button><button class="btn" data-o="changed"${off}>Breyting</button></div>
-    <p class="note" style="margin-top:6px">${last?`Skráð: <b>${lab[last.outcome]||esc(last.outcome)}</b>${last.decidedBy?" · "+esc(last.decidedBy):""} · ${String(when.getUTCHours()).padStart(2,"0")}:${String(when.getUTCMinutes()).padStart(2,"0")}. `:"Engin ákvörðun skráð. "}${hint}</p></div>`;
+    ${d.t.type==="aurora"&&last&&last.outcome==="ran"?`<div class="aurq"><span>Sáust norðurljós?</span>${[["yes","Já, greinilega"],["faint","Dauf"],["no","Nei"]].map(([v,l])=>`<button class="btn sm${last.aurora===v?" on":""}" data-au="${v}"${off}>${l}</button>`).join("")}</div>`:""}
+    <p class="note" style="margin-top:6px">${last?`Skráð: <b>${lab[last.outcome]||esc(last.outcome)}</b>${last.aurora?` · norðurljós: <b>${{yes:"sáust",faint:"dauf",no:"sáust ekki"}[last.aurora]}</b>`:""}${last.decidedBy?" · "+esc(last.decidedBy):""} · ${String(when.getUTCHours()).padStart(2,"0")}:${String(when.getUTCMinutes()).padStart(2,"0")}. `:"Engin ákvörðun skráð. "}${hint}</p></div>`;
+}
+
+// ---------- aurora history: one cell per night per aurora tour location
+const NLS={good:["Góð skilyrði","var(--go)"],maybe:["Möguleg","#7fb77e"],weak:["Heiðskírt, lítil virkni","var(--change)"],cloudy:["Skýjað","#9aa3ad"],light:["Of bjart","#eef0f2"],unknown:["Gögn vantar","transparent"]};
+function drawAuroraHistory(){
+  const body=$("nlbody"),sub=$("nlsub"),dd=$("nldays");if(!body)return;
+  dd.replaceChildren(...[30,60,90].map(n=>{const b=document.createElement("button");b.className="btn sm"+(AURH_DAYS===n?" primary":"");b.textContent=n+" nætur";b.onclick=()=>loadAuroraHistory(n);return b}));
+  if(FC_META.mode==="embedded"){sub.textContent="";body.innerHTML=`<p class="note" style="padding:14px 18px">Netþjónn þarf að vera í gangi.</p>`;return}
+  if(!AURH||AURH.loading){sub.textContent="Sæki Kp og skýjahulu…";body.innerHTML="";return}
+  if(AURH.mode==="unavailable"){sub.textContent="Ekki tiltækt";body.innerHTML=`<p class="note" style="padding:14px 18px">Tókst ekki að sækja gögn: ${esc(AURH.error||"")}. Athugaðu tengingarnar GFZ (Kp) og Open-Meteo.</p>`;return}
+  if(!AURH.sites.length){sub.textContent="";body.innerHTML=`<p class="note" style="padding:14px 18px">Engin norðurljósaferð með staðsetningu.</p>`;return}
+  const S=AURH.summary,f=n=>String(n);
+  sub.textContent=`${AURH.mode==="demo"?"Sýnigögn · ":""}Síðustu ${AURH.days} nætur · mælt Kp (${AURH.kpSource==="gfz"?"GFZ Potsdam":AURH.kpSource==="noaa-observed"?"NOAA, aðeins síðustu dagar":"sýnigögn"}) + skýjahula á staðnum + myrkur`;
+  const legend=`<div class="nlleg">${["good","maybe","weak","cloudy","light"].map(k=>`<span><i style="background:${NLS[k][1]}"></i>${NLS[k][0]}</span>`).join("")}<span><i class="ring"></i>Aflýst</span><span><i class="dotr"></i>Fór</span><span>★ Sáust (skráð)</span></div>`;
+  const cell=(n)=>{const dec=n.decisions||[],can=dec.some(x=>x.outcome==="cancelled"),ran=dec.some(x=>x.outcome==="ran"),seen=dec.some(x=>x.aurora==="yes"||x.aurora==="faint"),no=dec.some(x=>x.aurora==="no");
+    const d=new Date(n.night+"T12:00:00Z"),lbl=`${WD[d.getUTCDay()]} ${d.getUTCDate()}. ${MON[d.getUTCMonth()]}`;
+    const tip=`${lbl}: ${NLS[n.status][0]}`+(n.maxKp!=null?` · hæst Kp ${String(n.maxKp).replace(".",",")} · minnst ský ${Math.round(n.minCloud)}% · ${n.goodHours||0} góðar klst. af ${n.darkHours} dimmum`:"")+(can?" · AFLÝST":"")+(ran?" · fór":"")+(seen?" · norðurljós sáust":no?" · sáust ekki":"");
+    return `<span class="nlc${can?" can":""}${n.status==="unknown"?" unk":""}" style="background:${NLS[n.status][1]}" title="${esc(tip)}" aria-label="${esc(tip)}">${ran?'<i class="dotr"></i>':""}${seen?"★":""}</span>`};
+  const rows=AURH.sites.map(s=>{const c=k=>s.nights.filter(n=>n.status===k).length;
+    return `<div class="nlrow"><div class="nlname"><b>${esc(s.name)}</b><span class="note">${c("good")} góðar · ${c("maybe")} mögulegar · ${c("cloudy")} skýjaðar</span></div><div class="nlcells" style="grid-template-columns:repeat(${s.nights.length},minmax(0,1fr))">${s.nights.map(cell).join("")}</div></div>`}).join("");
+  const first=AURH.sites[0].nights[0],last=AURH.sites[0].nights[AURH.sites[0].nights.length-1],dl=x=>{const d=new Date(x+"T12:00:00Z");return `${d.getUTCDate()}. ${MON[d.getUTCMonth()]}`};
+  const insight=[];
+  if(S.cancelledOnGood)insight.push(`<b>${S.cancelledOnGood}</b> ${S.cancelledOnGood===1?"ferð var aflýst":"ferðum var aflýst"} á nóttum þegar skilyrðin voru góð.`);
+  if(S.ranOnCloudy)insight.push(`<b>${S.ranOnCloudy}</b> ${S.ranOnCloudy===1?"ferð fór":"ferðir fóru"} á alskýjaðri nótt.`);
+  insight.push(S.reported?`Leiðsögumenn hafa skráð ${S.reported} ferðir; norðurljós sáust í ${S.seen}.`:`Engin skráning frá leiðsögumönnum enn. Eftir norðurljósaferð: opnaðu brottförina og svaraðu „Sáust norðurljós?“.`);
+  body.innerHTML=`<div class="nlwrap"><div class="nlaxis"><span>${dl(first.night)}</span><span>${dl(last.night)}</span></div>${rows}${legend}
+    <p class="note">${insight.join(" ")} Mat: <b>góð</b> = að minnsta kosti 2 dimmar klst. með skýjahulu ≤ ${AURH.thresholds.clearCloud}% og Kp ≥ ${AURH.thresholds.kpGood}. Þetta er mat á skilyrðum, ekki staðfest sjón; skráning leiðsögumanna er sannleikurinn.${AURH.kpNote?" "+esc(AURH.kpNote):""}</p></div>`;
 }
 
 // ---------- weather at the site, hour by hour around the departure

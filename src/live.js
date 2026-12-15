@@ -5,6 +5,7 @@ let LIVE=null;            // { siteId: [ {g,w,dir,p,c,t,s,sp} × 96 hours from S
 let HIST=null;            // history payload from /api/history
 let OBS=null;             // latest station readings by site
 let KP=null;              // NOAA Kp series
+let AURH=null,AURH_DAYS=60;   // /api/aurora/history: past nights per aurora tour (darkness + observed Kp + cloud)
 let WARN=null;            // /api/warnings: { byTour, alerts } official warnings (CAP)
 let ROADS=null;           // /api/roads: { byTour, blocked } from Vegagerðin
 let HEALTH=null;          // connector status list
@@ -70,6 +71,24 @@ async function loadData(){
 async function loadHealth(force){
   try{HEALTH=await api("/api/health"+(force?"?force=1":""),30000)}catch(e){HEALTH=null}
   if(typeof drawConnections==="function")drawConnections();
+}
+
+async function loadAuroraHistory(days){
+  AURH_DAYS=days||AURH_DAYS;AURH={loading:true};if(typeof drawAuroraHistory==="function")drawAuroraHistory();
+  try{AURH=await api(`/api/aurora/history?days=${AURH_DAYS}${FC_META.mode==="demo"?"&mode=demo":""}`,60000)}catch(e){AURH={mode:"unavailable",error:e.message,sites:[]}}
+  if(typeof drawAuroraHistory==="function")drawAuroraHistory();
+}
+// Guide's report after an aurora tour: did the guests see the northern lights? Stored as a new outcome record for the
+// same departure (the log is append-only; the latest record for a departure wins, also in training).
+async function recordAurora(d,val){
+  const key=d.t.id+"|"+depIso(d),last=DECISIONS[key];if(!last)return;
+  const rec={...last,aurora:val,auroraReportedAt:new Date().toISOString()};delete rec.receivedAt;
+  try{
+    const r=await fetch("/api/ingest/outcomes",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(rec)});
+    if(!r.ok)throw new Error("HTTP "+r.status);
+    DECISIONS[key]=rec;
+  }catch(e){alert("Tókst ekki að skrá: "+e.message)}
+  drawDetail(D());if(AURH&&!AURH.loading)loadAuroraHistory();
 }
 
 // Save a duty manager's decision together with the forecast that was on screen (the training label).

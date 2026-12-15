@@ -78,7 +78,11 @@ export function maxGustInWindow(byHour, departureIso, durationHours) {
 export async function buildSamples(records, tours, { changedAsCancel = false, now = new Date() } = {}) {
   const tourById = new Map(tours.map(t => [String(t.id), t]));
   const samples = [], need = [];
-  for (const r of records) {
+  // The log is append-only: a decision re-recorded later (or the aurora report added after the tour) replaces the
+  // earlier record for the same departure, so each departure counts once.
+  const lastOf = new Map();
+  for (const r of records) lastOf.set(`${r.tourId ?? r.tour}|${Number.isNaN(Date.parse(r.departure)) ? r.departure : new Date(r.departure).toISOString()}`, r);
+  for (const r of lastOf.values()) {
     if (r.mode === 'demo') continue;                                  // never train on synthetic data
     const cancelled = r.outcome === 'cancelled' || (changedAsCancel && r.outcome === 'changed');
     if (r.outcome === 'changed' && !changedAsCancel) continue;

@@ -49,7 +49,7 @@ async function forecastFor(sites, model) {
 const primary = {
   id: 'openmeteo',
   label: 'Open-Meteo',
-  kinds: ['forecast', 'marine', 'history'],
+  kinds: ['forecast', 'marine', 'history', 'pastcloud'],
   license: 'CC BY 4.0 · free for non-commercial use; commercial use needs a subscription',
   attribution: 'Weather data by Open-Meteo.com',
   configured: () => true,
@@ -76,6 +76,16 @@ const primary = {
     }));
     const j = await getJson(`${host('archive-api.')}/v1/archive?${q}`, { timeout: 20000 });
     return toRegionMap(ids, asList(j), { g: 'wind_gusts_10m', p: 'precipitation' });
+  },
+
+  // Hourly cloud cover for the last `days` days (≤ 92) from the forecast archive, no ERA5 lag. For the aurora history.
+  async pastcloud({ sites, days = 60 }) {
+    const ids = Object.keys(sites);
+    const q = withKey(new URLSearchParams({
+      latitude: ids.map(i => sites[i].lat).join(','), longitude: ids.map(i => sites[i].lon).join(','),
+      hourly: 'cloud_cover', past_days: String(Math.min(92, Math.max(1, days))), forecast_days: '1', timezone: 'GMT',
+    }));
+    return toRegionMap(ids, asList(await getJson(`${host('api.')}/v1/forecast?${q}`, { timeout: 20000 })), { c: 'cloud_cover' });
   },
 
   async ping() {

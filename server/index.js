@@ -3,6 +3,7 @@
 //   GET  /api/history?mode=…                 30 days of observed/reanalysed gust + rain
 //   GET  /api/observations                   latest IMO station readings matched to regions
 //   GET  /api/aurora                         NOAA Kp series
+//   GET  /api/aurora/history?days=60         past nights per aurora tour: darkness + observed Kp + cloud → viewing estimate
 //   GET  /api/roads                          Vegagerðin road situations (if configured)
 //   GET  /api/health                         per-connector status (?force=1 to bypass cache)
 //   GET  /api/tours                          tour configuration (config/tours.json)
@@ -26,6 +27,7 @@ import { getBookings } from './services/bookings.js';
 import { getRoads } from './services/roads.js';
 import { getWarnings } from './services/warnings.js';
 import { getObservations } from './services/observations.js';
+import { getAuroraHistory } from './services/aurorahistory.js';
 import { publicList as camerasPublic, snapshot as cameraSnapshot } from './services/cameras.js';
 import { loadModel } from './services/model.js';
 import { dbEnabled, hydrate, flush, lastWriteError, discardPending } from './lib/store.js';
@@ -148,6 +150,11 @@ const route = async (req, res) => {
       if (p === '/api/history') return send(res, 200, await getHistory({ mode, sites: siteSet().sites }));
       if (p === '/api/health') return send(res, 200, await checkAll({ force: url.searchParams.has('force') }));
       if (p === '/api/observations') return send(res, 200, await getObservations({ sites: siteSet().sites }));
+      if (p === '/api/aurora/history') {
+        const tours = siteSet().tours, days = +url.searchParams.get('days') || 60;
+        try { return send(res, 200, await getAuroraHistory({ days, tours, mode: mode === 'demo' ? 'demo' : 'auto' })); }
+        catch (e) { return send(res, 200, { mode: 'unavailable', error: e.message, days, sites: [], summary: null }); }
+      }
       if (p === '/api/aurora') {
         const c = withKind(await loadConnectors(), 'aurora')[0];
         if (!c) throw new Error('no connector provides "aurora"');
