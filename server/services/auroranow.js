@@ -28,9 +28,9 @@ export function assess(series, now = Date.now()) {
 
 const OV_BOX = { latMin: 62, latMax: 68, lonMin: -26, lonMax: -12 };
 
-export async function getAuroraNow({ now = new Date(), tours = [] } = {}) {
+export async function getAuroraNow({ now = new Date(), tours = [], withImo = false } = {}) {
   const list = await loadConnectors();
-  const swc = withKind(list, 'solarwind')[0], ovc = withKind(list, 'ovation')[0], kpc = withKind(list, 'aurora')[0];
+  const imo = withKind(list, 'auroraimo')[0], swc = withKind(list, 'solarwind')[0], ovc = withKind(list, 'ovation')[0], kpc = withKind(list, 'aurora')[0];
   const out = { generatedAt: now.toISOString(), limits: SW_LIMITS, errors: {} };
   await Promise.all([
     (async () => {
@@ -48,6 +48,11 @@ export async function getAuroraNow({ now = new Date(), tours = [] } = {}) {
       out.ovation = { observed: ov.observed, forecast: ov.forecast, grid,
         tours: Object.fromEntries(tours.filter(t => t.type === 'aurora' && typeof t.lat === 'number').map(t => [t.id, ov.at(t.lat, t.lon)])) };
     })().catch(e => { out.errors.ovation = e.message; }),
+    (async () => {
+      if (!withImo || !imo) return;
+      out.imo = await memo('imo-aurora', 30 * 60e3, () => imo.auroraimo());
+      out.imo.attribution = imo.attribution;
+    })().catch(e => { out.errors.imo = e.message; }),
     (async () => {
       if (!kpc) throw new Error('no aurora (Kp) connector');
       out.kp = await memo('aurora', 30 * 60e3, () => kpc.aurora());
@@ -67,6 +72,12 @@ export function demoAuroraNow({ now = new Date(), tours = [] } = {}) {
   for (let lat = OV_BOX.latMin; lat <= OV_BOX.latMax; lat++) for (let lon = OV_BOX.lonMin; lon <= OV_BOX.lonMax; lon++) grid.push([lat, lon, Math.max(0, Math.round(60 - Math.abs(lat - 66.5) * 18 + (lon + 18) * 0.8))]);
   const kp = Array.from({ length: 24 }, (_, i) => ({ t: new Date(Math.floor(t0 / 10800e3) * 10800e3 + (i - 8) * 10800e3).toISOString(), kp: Math.round((2.3 + 1.6 * Math.sin(i / 3)) * 3) / 3, observed: i < 8 ? 'observed' : 'predicted' }));
   const at = (lat, lon) => (grid.find(g => g[0] === Math.round(lat) && g[1] === Math.round(lon)) || [0, 0, null])[2];
-  return { generatedAt: now.toISOString(), demo: true, limits: SW_LIMITS, errors: {}, solarWind, assessment: assess(solarWind, t0), kp,
+  // Veðurstofan-style nights for the demo: activity index, sun and moon; no cloud images.
+  const LBL = ['Lágmark', 'Róleg', 'Lítil', 'Miðlungs', 'Virk', 'Mikil', 'Mjög mikil', 'Öflug', 'Mjög öflug', 'Einstök'];
+  const days = {};
+  for (let i = 0; i < 7; i++) { const d = new Date(t0 + i * 864e5).toISOString().slice(0, 10), act = [3, 4, 2, 2, 5, 3, 1][i];
+    days[d] = { act, actLabel: LBL[act], sun: { sunset: '15:30', sunrise: '11:18', darkFrom: '16:48', darkTo: '10:00' }, moon: { kind: 't3', a: '23:30' } }; }
+  const imo = { days, layers: [], demo: true };
+  return { generatedAt: now.toISOString(), demo: true, imo, limits: SW_LIMITS, errors: {}, solarWind, assessment: assess(solarWind, t0), kp,
     ovation: { observed: now.toISOString(), forecast: new Date(t0 + 45 * 60e3).toISOString(), grid, tours: Object.fromEntries(tours.filter(t => t.type === 'aurora' && typeof t.lat === 'number').map(t => [t.id, at(t.lat, t.lon)])) } };
 }

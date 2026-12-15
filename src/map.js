@@ -26,7 +26,7 @@ const tempCol=t=>t>0.4?"#c8102e":"#1f5fbf";
 function gridIdx(){return GRID&&GRID.start?Math.round((START.getTime()-Date.parse(GRID.start))/3600e3)+hour:hour}
 function placeWx(pl,h){   // weather at a named place for hour h (live arrays, else interpolated from the regions)
   const i=GRID&&GRID.start?Math.round((START.getTime()-Date.parse(GRID.start))/3600e3)+h:h;
-  if(pl.t&&pl.t[i]!=null)return {t:pl.t[i],w:pl.w[i],g:pl.g[i],dir:pl.dir[i],p:pl.p?pl.p[i]:0,c:pl.c?pl.c[i]:0,wc:pl.wc?pl.wc[i]:null};
+  if(pl.t&&pl.t[i]!=null)return {t:pl.t[i],w:pl.w[i],g:pl.g[i],dir:pl.dir[i],p:pl.p?pl.p[i]:0,c:pl.c?pl.c[i]:0,wc:pl.wc?pl.wc[i]:null,cl:pl.cl?pl.cl[i]:null,cm:pl.cm?pl.cm[i]:null,ch:pl.ch?pl.ch[i]:null};
   return {...idw(pl.lon,pl.lat,h),wc:null}}
 function wxAt(lon,lat,h){const P=(GRID&&GRID.places)||[];let best=null,bd=1e9;
   for(const pl of P){const d=Math.hypot((pl.lon-lon)*.45,pl.lat-lat);if(d<bd){bd=d;best=pl}}

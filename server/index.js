@@ -155,7 +155,7 @@ const route = async (req, res) => {
       if (p === '/api/aurora/now') {
         const tours = siteSet().tours;
         if (mode === 'demo') return send(res, 200, demoAuroraNow({ tours }));
-        return send(res, 200, await getAuroraNow({ tours }));
+        return send(res, 200, await getAuroraNow({ tours, withImo: true }));
       }
       if (p === '/api/aurora/history') {
         const tours = siteSet().tours, days = +url.searchParams.get('days') || 60, season = url.searchParams.has('season') ? +url.searchParams.get('season') : null;
