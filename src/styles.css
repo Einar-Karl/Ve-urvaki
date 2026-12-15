@@ -303,3 +303,11 @@ figure.cam .age{color:var(--muted);font-family:var(--mono);font-size:11.5px}figu
 .wxtab td{text-align:center;padding:3px 4px;white-space:nowrap}.wxtab td.in{background:var(--sunk)}.wxtab td.hh{color:var(--muted);font-size:11px}
 .wxtab .over{color:var(--cancel);font-weight:700}.wxtab .warnv{color:var(--change);font-weight:600}
 .wdir{display:inline-block;color:var(--muted);font-size:11px}
+.wxcard{pointer-events:auto}
+.wxcard .wc{display:flex;align-items:center;gap:2px;background:rgba(255,255,255,.94);border-radius:8px;padding:4px 6px;box-shadow:0 1px 4px rgba(0,0,0,.22);position:relative;width:max-content;margin:0 auto;color:#1b1f24}
+.wxcard .wc::after{content:"";position:absolute;left:50%;bottom:-6px;margin-left:-6px;border:6px solid transparent;border-bottom:0;border-top-color:rgba(255,255,255,.94)}
+.wxcard .wcv{display:grid;line-height:1.1}
+.wxcard .wcv b{font:700 15px var(--body)}
+.wxcard .wcv span{font:700 13px var(--body);color:#1b1f24;white-space:nowrap}.wxcard .wcv em{font-style:normal;font-weight:600;color:var(--cancel);font-size:11px}
+.wxcard .wcv i{display:inline-block;font-style:normal;margin-right:2px}
+.wxcard .wcn{text-align:center;margin-top:8px;font:700 11.5px var(--body);color:#1b2733;white-space:nowrap;text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 2px #fff}

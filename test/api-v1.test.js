@@ -160,12 +160,15 @@ test('risk watcher: emits departure.risk_changed and departure.road_blocked only
 
 test('grid: demo mode has no points (map falls back), live maps Open-Meteo multi-location output', async () => {
   const { getGrid, gridPoints } = await import('../server/services/grid.js');
+  const { PLACES } = await import('../server/services/places.js');
   assert.equal((await getGrid({ mode: 'demo' })).points.length, 0);
   const n = gridPoints().length; assert.ok(n > 50 && n < 200);
   const day = new Date(); day.setUTCHours(0, 0, 0, 0);
-  setFetch(async () => ({ ok: true, status: 200, json: async () => gridPoints().map(() => ({ hourly: { time: Array.from({ length: 96 }, (_, i) => new Date(day.getTime() + i * 3600e3).toISOString().slice(0, 16)), wind_gusts_10m: Array(96).fill(12), wind_speed_10m: Array(96).fill(7), wind_direction_10m: Array(96).fill(200) } })) }));
+  setFetch(async () => ({ ok: true, status: 200, json: async () => Array.from({ length: n + PLACES.length }, () => ({ hourly: { time: Array.from({ length: 96 }, (_, i) => new Date(day.getTime() + i * 3600e3).toISOString().slice(0, 16)), wind_gusts_10m: Array(96).fill(12), wind_speed_10m: Array(96).fill(7), wind_direction_10m: Array(96).fill(200), temperature_2m: Array(96).fill(-3.4), weather_code: Array(96).fill(71) } })) }));
   const g = await getGrid({ mode: 'auto' });
   assert.equal(g.mode, 'live'); assert.equal(g.points.length, n); assert.equal(g.points[0].g[5], 12);
+  assert.equal(g.places.length, PLACES.length); assert.equal(g.places[0].name, 'Reykjavík'); assert.equal(g.places[0].t[5], -3.4); assert.equal(g.places[0].wc[5], 71);
+  assert.ok(PLACES.every(([, lat, lon, tier]) => lat > 63 && lat < 66.6 && lon > -24.6 && lon < -13.4 && [1, 2, 3].includes(tier)));
   setFetch(async () => { throw new Error('blocked'); });
 });
 
