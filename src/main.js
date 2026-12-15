@@ -22,5 +22,6 @@ $("reCheck").onclick=()=>{$("reCheck").disabled=true;loadHealth(true).finally(()
   await loadData();
   hour=clamp(NOW+2,0,71);document.getElementById("hour").value=hour;
   render();drawConnections();drawMapQuick();
-  if(FC_META.mode!=="embedded")loadAuroraHistory();else drawAuroraHistory();
+  if(FC_META.mode!=="embedded"){loadAuroraHistory();loadAuroraNow();setInterval(()=>{if(!document.hidden)loadAuroraNow()},120000)}
+  else{drawAuroraHistory();drawAuroraNow()}
 })();

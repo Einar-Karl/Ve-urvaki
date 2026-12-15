@@ -5,6 +5,7 @@ let LIVE=null;            // { siteId: [ {g,w,dir,p,c,t,s,sp} × 96 hours from S
 let HIST=null;            // history payload from /api/history
 let OBS=null;             // latest station readings by site
 let KP=null;              // NOAA Kp series
+let AURN=null,AURN_H=6;   // /api/aurora/now: live solar wind, Kp, OVATION
 let AURH=null,AURH_DAYS=60,AURH_SEASON=null;   // /api/aurora/history: past nights per aurora tour (darkness + observed Kp + cloud)
 let WARN=null;            // /api/warnings: { byTour, alerts } official warnings (CAP)
 let ROADS=null;           // /api/roads: { byTour, blocked } from Vegagerðin
@@ -73,6 +74,11 @@ async function loadHealth(force){
   if(typeof drawConnections==="function")drawConnections();
 }
 
+async function loadAuroraNow(){
+  try{AURN=await api(`/api/aurora/now${FC_META.mode==="demo"?"?mode=demo":""}`,30000)}catch(e){AURN={errors:{all:e.message}}}
+  if(typeof drawAuroraNow==="function")drawAuroraNow();
+  if(typeof WXL!=="undefined"&&WXL==="aurora"&&typeof drawMap==="function")drawMap();
+}
 async function loadAuroraHistory(days,season){
   if(days){AURH_DAYS=days;AURH_SEASON=null}if(season!=null)AURH_SEASON=season;
   const seasons=AURH&&AURH.seasons;AURH={loading:true,seasons};if(typeof drawAuroraHistory==="function")drawAuroraHistory();

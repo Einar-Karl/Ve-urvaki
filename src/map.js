@@ -12,8 +12,9 @@ const WXLAYERS={
   wind:{n:"Meðalvindur",unit:"m/s",leg:[["var(--faint)","< 10 m/s"],["var(--change)","10–18"],["var(--cancel)","> 18"]]},
   temp:{n:"Hiti",unit:"°C",leg:[["#2f6fb3","< −5 °C"],["#6fa8dc","−5–0"],["#8a9a5b","0–5"],["#d08a2c","> 5"]]},
   precip:{n:"Úrkoma",unit:"mm/klst",leg:[["#9cc3e6","0,1–1 mm"],["#3d85c6","1–3"],["#1c4587","> 3"]]},
-  cloud:{n:"Skýjahula",unit:"%",leg:[["#d9dde2","< 30 %"],["#9aa3ad","30–70"],["#5f6872","> 70 %"]]}};
-const wxColor={over:()=>"#55606b",gust:v=>v>=27?"var(--cancel)":v>=20?"var(--change)":"var(--faint)",wind:v=>v>=18?"var(--cancel)":v>=10?"var(--change)":"var(--faint)",
+  cloud:{n:"Skýjahula",unit:"%",leg:[["#d9dde2","< 30 %"],["#9aa3ad","30–70"],["#5f6872","> 70 %"]]},
+  aurora:{n:"Norðurljós",unit:"%",leg:[["rgba(46,160,67,.25)","OVATION 10–30 %"],["rgba(46,160,67,.5)","30–50 %"],["rgba(46,160,67,.8)","> 50 %"],["#5f6872","tala = skýjahula %"]]}};
+const wxColor={over:()=>"#55606b",aurora:v=>v>70?"#5f6872":v>=30?"#9aa3ad":"#d9dde2",gust:v=>v>=27?"var(--cancel)":v>=20?"var(--change)":"var(--faint)",wind:v=>v>=18?"var(--cancel)":v>=10?"var(--change)":"var(--faint)",
   temp:v=>v<-5?"#2f6fb3":v<0?"#6fa8dc":v<5?"#8a9a5b":"#d08a2c",precip:v=>v>3?"#1c4587":v>=1?"#3d85c6":"#9cc3e6",cloud:v=>v>70?"#5f6872":v>=30?"#9aa3ad":"#d9dde2"};
 const fmt1=v=>String(Math.round(v*10)/10).replace(".",",").replace("-","−");
 function wxLabelIcon(kind,v){const txt=kind==="temp"?`${Math.round(v).toString().replace("-","−")}°`:kind==="precip"?fmt1(v):`${Math.round(v)}%`;
@@ -74,6 +75,7 @@ function ensureLeaflet(){
   const tl=L.tileLayer(MAPCFG.tilesUrl,{attribution:MAPCFG.attribution||"",maxZoom:MAPCFG.maxZoom||12,crossOrigin:true,...(MAPCFG.tileSize?{tileSize:MAPCFG.tileSize,zoomOffset:MAPCFG.zoomOffset||0}:{})});
   tl.on("tileerror",()=>{if(!LTILE_ERR){LTILE_ERR=true;const n=document.getElementById("maptiles");if(n)n.textContent="Kortaflísar hlaðast ekki (net eða flísaveita). Gögnin á kortinu eru samt rétt.";}});
   tl.addTo(LMAP);
+  LMAP.on("click",e=>{try{wxPopup(e.latlng)}catch(err){console.error(err)}});
   LMAP.on("zoomend moveend",()=>{clearTimeout(LMAP._wxT);LMAP._wxT=setTimeout(()=>{try{drawLeafletMap()}catch(e){console.error(e)}},120)});
   LLAYERS={wind:L.layerGroup().addTo(LMAP),tours:L.layerGroup().addTo(LMAP),cams:L.layerGroup().addTo(LMAP)};
   L.control.layers(null,{"Veður":LLAYERS.wind,"Ferðir":LLAYERS.tours,"Myndavélar":LLAYERS.cams},{collapsed:true,position:"topright"}).addTo(LMAP);
@@ -100,9 +102,15 @@ function drawLeafletMap(){
     const x=v[{temp:"t",precip:"p",cloud:"c"}[WXL]];if(x==null||(WXL==="precip"&&x<0.1))return;
     L.marker([lat,lon],{icon:wxLabelIcon(WXL,x),interactive:false,keyboard:false}).addTo(LLAYERS.wind)};
   const z=LMAP.getZoom(),usePlaces=WXL==="over"||z>=7;
-  if(WXL==="over"){
+  if(WXL==="aurora"){
+    // OVATION probability (NOAA, ~30–90 min ahead) as 1° cells, with cloud cover at named places on top
+    const g=AURN&&AURN.ovation&&AURN.ovation.grid;
+    if(g)g.forEach(([la,lo,p])=>{if(p==null||p<10)return;const a=p>=50?.55:p>=30?.38:.2;
+      L.rectangle([[la-.5,lo-.5],[la+.5,lo+.5]],{stroke:false,fillColor:"#2ea043",fillOpacity:a,interactive:false,className:"ovcell"}).addTo(LLAYERS.wind)});
+    visiblePlaces().forEach(pl=>{const v=placeWx(pl,hour);if(v.c==null)return;L.marker([pl.lat,pl.lon],{icon:wxLabelIcon("cloud",v.c),interactive:false,keyboard:false}).addTo(LLAYERS.wind)});
+  }else if(WXL==="over"){
     visiblePlaces().forEach(pl=>{const v=placeWx(pl,hour);if(v.t==null)return;const sk=skyKind(v,pl.lat,pl.lon,hour);
-      L.marker([pl.lat,pl.lon],{icon:placeCard(pl,v),keyboard:false,zIndexOffset:-100}).bindTooltip(`<b>${esc(pl.name)}</b><br>${String(Math.round(v.t*10)/10).replace(".",",").replace("-","−")} °C · ${SKYNAME[sk.k]}<br>Vindur ${Math.round(v.w)} m/s, hviður ${Math.round(v.g)} m/s<br>Úrkoma ${String(Math.round((v.p||0)*10)/10).replace(".",",")} mm · ský ${Math.round(v.c||0)}%`,{direction:"top",offset:[0,-50]}).addTo(LLAYERS.wind)});
+      L.marker([pl.lat,pl.lon],{icon:placeCard(pl,v),keyboard:false,zIndexOffset:-100}).on("click",()=>wxPopup(L.latLng(pl.lat,pl.lon))).bindTooltip(`<b>${esc(pl.name)}</b><br>${String(Math.round(v.t*10)/10).replace(".",",").replace("-","−")} °C · ${SKYNAME[sk.k]}<br>Vindur ${Math.round(v.w)} m/s, hviður ${Math.round(v.g)} m/s<br>Úrkoma ${String(Math.round((v.p||0)*10)/10).replace(".",",")} mm · ský ${Math.round(v.c||0)}%`,{direction:"top",offset:[0,-50]}).addTo(LLAYERS.wind)});
   }else if(usePlaces&&GRID&&GRID.places&&GRID.places.length){
     visiblePlaces().forEach(pl=>put(pl.lat,pl.lon,placeWx(pl,hour)));
   }else{
@@ -111,7 +119,7 @@ function drawLeafletMap(){
       GRID.points.forEach(pt=>put(pt.lat,pt.lon,{g:pt.g[i],w:pt.w[i],dir:pt.dir[i],t:pt.t&&pt.t[i],p:pt.p&&pt.p[i],c:pt.c&&pt.c[i]}));
     }else for(let lon=-24.3;lon<=-13.6;lon+=1.05)for(let lat=63.45;lat<=66.5;lat+=.42)put(lat,lon,idw(lon,lat,hour));
   }
-  drawLegend();const hint=document.getElementById("maphintx");if(hint)hint.textContent=WXL==="over"?"Hitastig, vindur (m/s, hviður í sviga yfir 20) og veður á stöðum. Fleiri staðir birtast þegar þú stækkar":WXL==="gust"||WXL==="wind"?`örvar = vindátt, litur = ${WXLAYERS[WXL].n.toLowerCase()}`:`tölur = ${WXLAYERS[WXL].n.toLowerCase()} (${WXLAYERS[WXL].unit})`;
+  drawLegend();const hint=document.getElementById("maphintx");if(hint)hint.textContent=WXL==="aurora"?`Grænt = líkur á norðurljósum skv. OVATION (NOAA) næsta klukkutímann${AURN&&AURN.ovation?"":" (gögn ekki tiltæk)"}; tölur = skýjahula % á stöðum á valinni klukkustund`:WXL==="over"?"Hitastig, vindur (m/s, hviður í sviga yfir 20) og veður á stöðum. Fleiri staðir birtast þegar þú stækkar":WXL==="gust"||WXL==="wind"?`örvar = vindátt, litur = ${WXLAYERS[WXL].n.toLowerCase()}`:`tölur = ${WXLAYERS[WXL].n.toLowerCase()} (${WXLAYERS[WXL].unit})`;
   // tours: next departure at/after the scrubbed hour
   TOURS.forEach(t=>{const nx=DEPS.filter(d=>d.t.id===t.id&&d.h+t.dur>=hour).sort((a,b)=>a.h-b.h)[0];if(!nx)return;const R=risk(t,nx.h);
     const sel=selKey&&selKey.startsWith(t.id+"-");
@@ -165,3 +173,26 @@ function drawTimeQuick(){
   const el=document.getElementById("tquick");if(!el)return;
   const opts=[["Núna",NOW],["+3 klst",NOW+3],["+6 klst",NOW+6],["Á morgun 09:00",nextAt(9,1)],["Á morgun 15:00",nextAt(15,1)],["Hinn daginn 09:00",nextAt(9,2)]].filter(([,h])=>h!=null&&h>=0&&h<=71);
   el.replaceChildren(Object.assign(document.createElement("span"),{className:"lbl",textContent:"Tími:"}),...opts.map(([n,h])=>chip(n,hour===h,()=>setHourQuick(h))))}
+
+// Click anywhere on the map: weather at that point for the chosen hour, the next 12 hours, nearest place and,
+// in the dark, aurora odds (cloud + OVATION).
+function wxPopup(ll){
+  const lat=ll.lat,lon=ll.lng,v=wxAt(lon,lat,hour),sk=skyKind(v,lat,lon,hour);
+  const P=(GRID&&GRID.places)||[];let near=null,bd=1e9;for(const pl of P){const d=Math.hypot((pl.lon-lon)*.45,pl.lat-lat);if(d<bd){bd=d;near=pl}}
+  const km=near?Math.round(Math.hypot((near.lon-lon)*Math.cos(lat*Math.PI/180),near.lat-lat)*111):null;
+  const f=x=>String(Math.round(x*10)/10).replace(".",",").replace("-","−"),r=x=>String(Math.round(x)).replace("-","−");
+  const hrs=[];for(let h=hour;h<Math.min(72,hour+13);h+=2)hrs.push(h);
+  const W=hrs.map(h=>[h,wxAt(lon,lat,h)]);
+  const ov=AURN&&AURN.ovation&&AURN.ovation.grid?(AURN.ovation.grid.find(g=>g[0]===Math.round(lat)&&g[1]===Math.round(lon))||[])[2]:null;
+  const ms=START.getTime()+hour*3600e3+1800e3,st=sunTimes(lat,lon,ms),dark=st.dusk!=null&&st.dawn!=null?(ms>st.dusk||ms<st.dawn):st.polar==="night";
+  const html=`<div class="wxpop"><div class="note">${near&&km<=25?esc(near.name)+(km>2?` · ${km} km frá`:""):`${lat.toFixed(2).replace(".",",")}° N, ${(-lon).toFixed(2).replace(".",",")}° V`} · ${dayLbl(hour)} kl. ${hhmm(hour)}</div>
+   <div class="top">${skySvg(sk)}<b style="color:${tempCol(v.t)}">${r(v.t)}°</b><span>${SKYNAME[sk.k]}<br>Vindur ${r(v.w)} m/s, hviður <b>${r(v.g)}</b> m/s</span></div>
+   <div>Úrkoma ${f(v.p||0)} mm · skýjahula ${r(v.c||0)}%${dark?` · <b>dimmt</b>${ov!=null?` · norðurljós (OVATION) ${ov}%`:""}`:" · bjart"}</div>
+   <table><tr><th></th>${W.map(([h])=>`<td>${hhmm(h).slice(0,2)}</td>`).join("")}</tr>
+    <tr><th>°C</th>${W.map(([,w])=>`<td style="color:${tempCol(w.t)}">${r(w.t)}</td>`).join("")}</tr>
+    <tr><th>Hviður</th>${W.map(([,w])=>`<td${w.g>=20?' style="color:var(--cancel);font-weight:700"':""}>${r(w.g)}</td>`).join("")}</tr>
+    <tr><th>Ský %</th>${W.map(([,w])=>`<td>${r(w.c||0)}</td>`).join("")}</tr>
+    <tr><th>mm</th>${W.map(([,w])=>`<td>${(w.p||0)>=.1?f(w.p):"·"}</td>`).join("")}</tr></table>
+   <div class="note" style="margin-top:4px">${near&&near.t?"Spá fyrir næsta stað (Open-Meteo)":"Nálgað út frá nálægum spástöðum"}</div></div>`;
+  L.popup({maxWidth:320}).setLatLng(ll).setContent(html).openOn(LMAP);
+}
