@@ -3,7 +3,7 @@
 //   GET  /api/history?mode=…                 30 days of observed/reanalysed gust + rain
 //   GET  /api/observations                   latest IMO station readings matched to regions
 //   GET  /api/aurora                         NOAA Kp series
-//   GET  /api/aurora/history?days=60         past nights per aurora tour: darkness + observed Kp + cloud → viewing estimate
+//   GET  /api/aurora/history?days=60|season=2025        past nights per aurora tour: darkness + observed Kp + cloud → viewing estimate
 //   GET  /api/roads                          Vegagerðin road situations (if configured)
 //   GET  /api/health                         per-connector status (?force=1 to bypass cache)
 //   GET  /api/tours                          tour configuration (config/tours.json)
@@ -151,8 +151,9 @@ const route = async (req, res) => {
       if (p === '/api/health') return send(res, 200, await checkAll({ force: url.searchParams.has('force') }));
       if (p === '/api/observations') return send(res, 200, await getObservations({ sites: siteSet().sites }));
       if (p === '/api/aurora/history') {
-        const tours = siteSet().tours, days = +url.searchParams.get('days') || 60;
-        try { return send(res, 200, await getAuroraHistory({ days, tours, mode: mode === 'demo' ? 'demo' : 'auto' })); }
+        const tours = siteSet().tours, days = +url.searchParams.get('days') || 60, season = url.searchParams.has('season') ? +url.searchParams.get('season') : null;
+        if (season != null && !(season >= 1950 && season <= 2100)) return send(res, 400, { error: 'season must be a year, e.g. 2025 for winter 2025–26' });
+        try { return send(res, 200, await getAuroraHistory({ days, season, tours, mode: mode === 'demo' ? 'demo' : 'auto' })); }
         catch (e) { return send(res, 200, { mode: 'unavailable', error: e.message, days, sites: [], summary: null }); }
       }
       if (p === '/api/aurora') {

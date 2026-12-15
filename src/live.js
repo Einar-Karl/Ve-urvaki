@@ -5,7 +5,7 @@ let LIVE=null;            // { siteId: [ {g,w,dir,p,c,t,s,sp} × 96 hours from S
 let HIST=null;            // history payload from /api/history
 let OBS=null;             // latest station readings by site
 let KP=null;              // NOAA Kp series
-let AURH=null,AURH_DAYS=60;   // /api/aurora/history: past nights per aurora tour (darkness + observed Kp + cloud)
+let AURH=null,AURH_DAYS=60,AURH_SEASON=null;   // /api/aurora/history: past nights per aurora tour (darkness + observed Kp + cloud)
 let WARN=null;            // /api/warnings: { byTour, alerts } official warnings (CAP)
 let ROADS=null;           // /api/roads: { byTour, blocked } from Vegagerðin
 let HEALTH=null;          // connector status list
@@ -73,9 +73,11 @@ async function loadHealth(force){
   if(typeof drawConnections==="function")drawConnections();
 }
 
-async function loadAuroraHistory(days){
-  AURH_DAYS=days||AURH_DAYS;AURH={loading:true};if(typeof drawAuroraHistory==="function")drawAuroraHistory();
-  try{AURH=await api(`/api/aurora/history?days=${AURH_DAYS}${FC_META.mode==="demo"?"&mode=demo":""}`,60000)}catch(e){AURH={mode:"unavailable",error:e.message,sites:[]}}
+async function loadAuroraHistory(days,season){
+  if(days){AURH_DAYS=days;AURH_SEASON=null}if(season!=null)AURH_SEASON=season;
+  const seasons=AURH&&AURH.seasons;AURH={loading:true,seasons};if(typeof drawAuroraHistory==="function")drawAuroraHistory();
+  const q=AURH_SEASON!=null?`season=${AURH_SEASON}`:`days=${AURH_DAYS}`;
+  try{AURH=await api(`/api/aurora/history?${q}${FC_META.mode==="demo"?"&mode=demo":""}`,90000)}catch(e){AURH={mode:"unavailable",error:e.message,sites:[]}}
   if(typeof drawAuroraHistory==="function")drawAuroraHistory();
 }
 // Guide's report after an aurora tour: did the guests see the northern lights? Stored as a new outcome record for the

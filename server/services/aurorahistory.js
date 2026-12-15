@@ -59,8 +59,7 @@ function decisionsByNight(tourIds) {
   return out;
 }
 
-function demoNights(tours, days, now) {
-  const end = utcMidnight(now).getTime() - 86400e3;
+function demoNights(tours, days, end) {
   return tours.map(t => ({ tourId: t.id, name: t.name, lat: t.lat, lon: t.lon, nights: Array.from({ length: days }, (_, i) => {
     const day = end - (days - 1 - i) * 86400e3, hrs = darkHours(t.lat, t.lon, day);
     const c0 = hash01(`c${ymd(day)}${t.region}`) * 100, kp0 = hash01(`k${ymd(day)}`) * 4.5;
@@ -68,8 +67,22 @@ function demoNights(tours, days, now) {
   }) }));
 }
 
-export async function getAuroraHistory({ days = 60, now = new Date(), tours = [], mode = process.env.DATA_MODE || 'auto' } = {}) {
-  days = Math.min(92, Math.max(7, Math.round(days) || 60));
+// A season is a northern-lights winter: 1 September of `season` to 15 April the year after.
+export function seasonRange(season, now = new Date()) {
+  const start = Date.UTC(season, 8, 1), lastFull = utcMidnight(now).getTime() - 6 * 86400e3;   // ERA5 lags ~5 days
+  const end = Math.min(Date.UTC(season + 1, 3, 15), lastFull);
+  if (end < start) throw new Error(`winter ${season}–${season + 1} has no archived nights yet`);
+  return { start, end, days: Math.round((end - start) / 86400e3) + 1 };
+}
+export const latestSeasons = (now = new Date(), n = 3) => {
+  const y = now.getUTCFullYear(), cur = now.getUTCMonth() >= 8 ? y : y - 1;   // the winter that started most recently
+  return Array.from({ length: n }, (_, i) => cur - i);                        // this winter (so far) and past winters, newest first
+};
+
+export async function getAuroraHistory({ days = 60, season = null, now = new Date(), tours = [], mode = process.env.DATA_MODE || 'auto' } = {}) {
+  let start, end;
+  if (season != null) { season = Math.round(+season); ({ start, end, days } = seasonRange(season, now)); }
+  else { days = Math.min(92, Math.max(7, Math.round(days) || 60)); end = utcMidnight(now).getTime() - 86400e3; start = end - (days - 1) * 86400e3; }
   const aur = tours.filter(t => t.type === 'aurora' && typeof t.lat === 'number' && typeof t.lon === 'number');
   const decisions = decisionsByNight(new Set(aur.map(t => String(t.id))));
   const attach = list => list.map(s => ({ ...s, nights: s.nights.map(n => ({ ...n, decisions: decisions[`${s.tourId}|${n.night}`] || [] })) }));
@@ -82,17 +95,17 @@ export async function getAuroraHistory({ days = 60, now = new Date(), tours = []
       ranOnCloudy: dec.filter(d => d.outcome === 'ran' && d.status === 'cloudy').length,
       reported: dec.filter(d => d.aurora).length, seen: dec.filter(d => d.aurora === 'yes' || d.aurora === 'faint').length };
   };
-  const base = { days, thresholds: { clearCloud: CLEAR, partCloud: PART, kpGood: KP_GOOD, kpSome: KP_SOME } };
+  const base = { days, season, start: ymd(start), end: ymd(end), seasons: latestSeasons(now), thresholds: { clearCloud: CLEAR, partCloud: PART, kpGood: KP_GOOD, kpSome: KP_SOME } };
   if (!aur.length) return { ...base, mode, sites: [], summary: summary([]), note: 'No aurora tours with a location' };
-  if (mode === 'demo') { const sites = attach(demoNights(aur, days, now)); return { ...base, mode: 'demo', sites, summary: summary(sites) }; }
+  if (mode === 'demo') { const sites = attach(demoNights(aur, days, end)); return { ...base, mode: 'demo', sites, summary: summary(sites) }; }
 
-  const raw = await memo(`aurorahist:${ymd(now)}:${days}:${aur.map(t => `${t.id}@${t.lat},${t.lon}`).join('|')}`, 3 * 3600e3, async () => {
+  const raw = await memo(`aurorahist:${ymd(start)}:${ymd(end)}:${aur.map(t => `${t.id}@${t.lat},${t.lon}`).join('|')}`, (season != null ? 24 : 3) * 3600e3, async () => {
     const list = await loadConnectors();
-    const kc = withKind(list, 'kphistory')[0], cc = withKind(list, 'pastcloud')[0];
-    if (!kc || !cc) throw new Error('aurora history needs a "kphistory" and a "pastcloud" connector');
-    const end = utcMidnight(now).getTime() - 86400e3, start = end - (days - 1) * 86400e3;   // last full night = yesterday evening
+    const kc = withKind(list, 'kphistory')[0], cc = withKind(list, season != null ? 'archivecloud' : 'pastcloud')[0];
+    if (!kc || !cc) throw new Error(`aurora history needs a "kphistory" and a "${season != null ? 'archivecloud' : 'pastcloud'}" connector`);
     const sites = Object.fromEntries(aur.map(t => [`tour:${t.id}`, { lat: t.lat, lon: t.lon }]));
-    const [kp, cloud] = await Promise.all([kc.kphistory({ start: new Date(start - 3 * 3600e3), end: new Date(end + 36 * 3600e3) }), cc.pastcloud({ sites, days: days + 1 })]);
+    const cloudReq = season != null ? cc.archivecloud({ sites, start: ymd(start), end: ymd(end + 86400e3) }) : cc.pastcloud({ sites, days: days + 1 });
+    const [kp, cloud] = await Promise.all([kc.kphistory({ start: new Date(start - 3 * 3600e3), end: new Date(end + 36 * 3600e3) }), cloudReq]);
     const out = aur.map(t => {
       const cl = cloud[`tour:${t.id}`] || {};
       return { tourId: t.id, name: t.name, lat: t.lat, lon: t.lon, nights: Array.from({ length: days }, (_, i) => {
@@ -104,5 +117,5 @@ export async function getAuroraHistory({ days = 60, now = new Date(), tours = []
     return { out, kpSource: kp.source, kpNote: kp.note || null };
   });
   const sitesOut = attach(raw.out);   // decisions are attached fresh on every call, only the weather is cached
-  return { ...base, mode: 'live', kpSource: raw.kpSource, kpNote: raw.kpNote, attribution: 'Kp: GFZ Potsdam (CC BY 4.0) / NOAA SWPC · Cloud: Open-Meteo', sites: sitesOut, summary: summary(sitesOut) };
+  return { ...base, mode: 'live', kpSource: raw.kpSource, kpNote: raw.kpNote, cloudSource: season != null ? 'era5' : 'openmeteo-past', attribution: `Kp: GFZ Potsdam (CC BY 4.0) / NOAA SWPC · Cloud: ${season != null ? 'ERA5 (Copernicus) via Open-Meteo' : 'Open-Meteo'}`, sites: sitesOut, summary: summary(sitesOut) };
 }

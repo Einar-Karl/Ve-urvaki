@@ -319,26 +319,38 @@ function decisionBlock(d){
 const NLS={good:["Góð skilyrði","var(--go)"],maybe:["Möguleg","#7fb77e"],weak:["Heiðskírt, lítil virkni","var(--change)"],cloudy:["Skýjað","#9aa3ad"],light:["Of bjart","#eef0f2"],unknown:["Gögn vantar","transparent"]};
 function drawAuroraHistory(){
   const body=$("nlbody"),sub=$("nlsub"),dd=$("nldays");if(!body)return;
-  dd.replaceChildren(...[30,60,90].map(n=>{const b=document.createElement("button");b.className="btn sm"+(AURH_DAYS===n?" primary":"");b.textContent=n+" nætur";b.onclick=()=>loadAuroraHistory(n);return b}));
+  const yNow=new Date().getUTCFullYear(),cur=new Date().getUTCMonth()>=8?yNow:yNow-1,seasons=(AURH&&AURH.seasons)||[cur,cur-1,cur-2];
+  const mk=(txt,on,fn)=>{const b=document.createElement("button");b.className="btn sm"+(on?" primary":"");b.textContent=txt;b.onclick=fn;return b};
+  dd.replaceChildren(...[30,60,90].map(n=>mk(n+" nætur",AURH_SEASON==null&&AURH_DAYS===n,()=>loadAuroraHistory(n))),
+    ...seasons.map(y=>mk(`Vetur ${y}–${String(y+1).slice(2)}${y===cur?" (til þessa)":""}`,AURH_SEASON===y,()=>loadAuroraHistory(null,y))));
   if(FC_META.mode==="embedded"){sub.textContent="";body.innerHTML=`<p class="note" style="padding:14px 18px">Netþjónn þarf að vera í gangi.</p>`;return}
   if(!AURH||AURH.loading){sub.textContent="Sæki Kp og skýjahulu…";body.innerHTML="";return}
   if(AURH.mode==="unavailable"){sub.textContent="Ekki tiltækt";body.innerHTML=`<p class="note" style="padding:14px 18px">Tókst ekki að sækja gögn: ${esc(AURH.error||"")}. Athugaðu tengingarnar GFZ (Kp) og Open-Meteo.</p>`;return}
   if(!AURH.sites.length){sub.textContent="";body.innerHTML=`<p class="note" style="padding:14px 18px">Engin norðurljósaferð með staðsetningu.</p>`;return}
   const S=AURH.summary,f=n=>String(n);
-  sub.textContent=`${AURH.mode==="demo"?"Sýnigögn · ":""}Síðustu ${AURH.days} nætur · mælt Kp (${AURH.kpSource==="gfz"?"GFZ Potsdam":AURH.kpSource==="noaa-observed"?"NOAA, aðeins síðustu dagar":"sýnigögn"}) + skýjahula á staðnum + myrkur`;
+  const per=AURH.season!=null?`Vetur ${AURH.season}–${String(AURH.season+1).slice(2)} (${AURH.days} nætur til ${AURH.end.slice(8,10)}.${AURH.end.slice(5,7)}.) · ský: ERA5`:`Síðustu ${AURH.days} nætur`;
+  sub.textContent=`${AURH.mode==="demo"?"Sýnigögn · ":""}${per} · mælt Kp (${AURH.kpSource==="gfz"?"GFZ Potsdam":AURH.kpSource==="noaa-observed"?"NOAA, aðeins síðustu dagar":"sýnigögn"}) + skýjahula á staðnum + myrkur`;
   const legend=`<div class="nlleg">${["good","maybe","weak","cloudy","light"].map(k=>`<span><i style="background:${NLS[k][1]}"></i>${NLS[k][0]}</span>`).join("")}<span><i class="ring"></i>Aflýst</span><span><i class="dotr"></i>Fór</span><span>★ Sáust (skráð)</span></div>`;
   const cell=(n)=>{const dec=n.decisions||[],can=dec.some(x=>x.outcome==="cancelled"),ran=dec.some(x=>x.outcome==="ran"),seen=dec.some(x=>x.aurora==="yes"||x.aurora==="faint"),no=dec.some(x=>x.aurora==="no");
     const d=new Date(n.night+"T12:00:00Z"),lbl=`${WD[d.getUTCDay()]} ${d.getUTCDate()}. ${MON[d.getUTCMonth()]}`;
     const tip=`${lbl}: ${NLS[n.status][0]}`+(n.maxKp!=null?` · hæst Kp ${String(n.maxKp).replace(".",",")} · minnst ský ${Math.round(n.minCloud)}% · ${n.goodHours||0} góðar klst. af ${n.darkHours} dimmum`:"")+(can?" · AFLÝST":"")+(ran?" · fór":"")+(seen?" · norðurljós sáust":no?" · sáust ekki":"");
     return `<span class="nlc${can?" can":""}${n.status==="unknown"?" unk":""}" style="background:${NLS[n.status][1]}" title="${esc(tip)}" aria-label="${esc(tip)}">${ran?'<i class="dotr"></i>':""}${seen?"★":""}</span>`};
+  const MONF=["jan","feb","mar","apr","maí","jún","júl","ágú","sep","okt","nóv","des"];
   const rows=AURH.sites.map(s=>{const c=k=>s.nights.filter(n=>n.status===k).length;
-    return `<div class="nlrow"><div class="nlname"><b>${esc(s.name)}</b><span class="note">${c("good")} góðar · ${c("maybe")} mögulegar · ${c("cloudy")} skýjaðar</span></div><div class="nlcells" style="grid-template-columns:repeat(${s.nights.length},minmax(0,1fr))">${s.nights.map(cell).join("")}</div></div>`}).join("");
+    const head=`<div class="nlname"><b>${esc(s.name)}</b><span class="note">${c("good")} góðar · ${c("maybe")} mögulegar · ${c("weak")} heiðskírar en daufar · ${c("cloudy")} skýjaðar</span></div>`;
+    if(AURH.season==null)return `<div class="nlrow">${head}<div class="nlcells" style="grid-template-columns:repeat(${s.nights.length},minmax(0,1fr))">${s.nights.map(cell).join("")}</div></div>`;
+    // whole winter: one row per month, one column per day of the month
+    const byM={};s.nights.forEach(n=>{(byM[n.night.slice(0,7)] ||= []).push(n)});
+    const months=Object.keys(byM).sort().map(m=>{const list=byM[m],g=list.filter(n=>n.status==="good").length,pm=list.filter(n=>n.status==="maybe").length;
+      const cells=Array.from({length:31},(_,i)=>{const n=list.find(x=>+x.night.slice(8,10)===i+1);return n?cell(n):`<span class="nlc nil"></span>`}).join("");
+      return `<div class="nlm"><span class="nlml">${MONF[+m.slice(5,7)-1]} ${m.slice(2,4)}</span><div class="nlcells" style="grid-template-columns:repeat(31,minmax(0,1fr))">${cells}</div><span class="nlmg"><b>${g}</b>${pm?` +${pm}`:""}</span></div>`}).join("");
+    return `<div class="nlseason">${head}<div class="nlmonths"><div class="nlm nlhd"><span></span><div class="nlcells" style="grid-template-columns:repeat(31,minmax(0,1fr))">${Array.from({length:31},(_,i)=>`<span class="nld">${(i+1)%5===0||i===0?i+1:""}</span>`).join("")}</div><span class="nlmg" title="Góðar nætur + mögulegar">góðar</span></div>${months}</div></div>`}).join("");
   const first=AURH.sites[0].nights[0],last=AURH.sites[0].nights[AURH.sites[0].nights.length-1],dl=x=>{const d=new Date(x+"T12:00:00Z");return `${d.getUTCDate()}. ${MON[d.getUTCMonth()]}`};
   const insight=[];
   if(S.cancelledOnGood)insight.push(`<b>${S.cancelledOnGood}</b> ${S.cancelledOnGood===1?"ferð var aflýst":"ferðum var aflýst"} á nóttum þegar skilyrðin voru góð.`);
   if(S.ranOnCloudy)insight.push(`<b>${S.ranOnCloudy}</b> ${S.ranOnCloudy===1?"ferð fór":"ferðir fóru"} á alskýjaðri nótt.`);
   insight.push(S.reported?`Leiðsögumenn hafa skráð ${S.reported} ferðir; norðurljós sáust í ${S.seen}.`:`Engin skráning frá leiðsögumönnum enn. Eftir norðurljósaferð: opnaðu brottförina og svaraðu „Sáust norðurljós?“.`);
-  body.innerHTML=`<div class="nlwrap"><div class="nlaxis"><span>${dl(first.night)}</span><span>${dl(last.night)}</span></div>${rows}${legend}
+  body.innerHTML=`<div class="nlwrap">${AURH.season==null?`<div class="nlaxis"><span>${dl(first.night)}</span><span>${dl(last.night)}</span></div>`:""}${rows}${legend}
     <p class="note">${insight.join(" ")} Mat: <b>góð</b> = að minnsta kosti 2 dimmar klst. með skýjahulu ≤ ${AURH.thresholds.clearCloud}% og Kp ≥ ${AURH.thresholds.kpGood}. Þetta er mat á skilyrðum, ekki staðfest sjón; skráning leiðsögumanna er sannleikurinn.${AURH.kpNote?" "+esc(AURH.kpNote):""}</p></div>`;
 }
 

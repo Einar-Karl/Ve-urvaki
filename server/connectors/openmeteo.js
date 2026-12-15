@@ -49,7 +49,7 @@ async function forecastFor(sites, model) {
 const primary = {
   id: 'openmeteo',
   label: 'Open-Meteo',
-  kinds: ['forecast', 'marine', 'history', 'pastcloud'],
+  kinds: ['forecast', 'marine', 'history', 'pastcloud', 'archivecloud'],
   license: 'CC BY 4.0 · free for non-commercial use; commercial use needs a subscription',
   attribution: 'Weather data by Open-Meteo.com',
   configured: () => true,
@@ -86,6 +86,16 @@ const primary = {
       hourly: 'cloud_cover', past_days: String(Math.min(92, Math.max(1, days))), forecast_days: '1', timezone: 'GMT',
     }));
     return toRegionMap(ids, asList(await getJson(`${host('api.')}/v1/forecast?${q}`, { timeout: 20000 })), { c: 'cloud_cover' });
+  },
+
+  // Hourly cloud cover from the ERA5 reanalysis archive (1940 → ~5 days ago), for whole past winters. start/end = YYYY-MM-DD.
+  async archivecloud({ sites, start, end }) {
+    const ids = Object.keys(sites);
+    const q = withKey(new URLSearchParams({
+      latitude: ids.map(i => sites[i].lat).join(','), longitude: ids.map(i => sites[i].lon).join(','),
+      start_date: start, end_date: end, hourly: 'cloud_cover', models: 'era5', timezone: 'GMT',
+    }));
+    return toRegionMap(ids, asList(await getJson(`${host('archive-api.')}/v1/archive?${q}`, { timeout: 30000 })), { c: 'cloud_cover' });
   },
 
   async ping() {

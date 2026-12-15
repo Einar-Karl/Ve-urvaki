@@ -7,7 +7,7 @@ import { join } from 'node:path';
 
 const tmp = mkdtempSync(join(tmpdir(), 'vvau-'));
 Object.assign(process.env, { INGEST_DIR: `${tmp}/ingest/`, SETTINGS_FILE: `${tmp}/settings.json` });
-const { darkHours, classifyNight, getAuroraHistory } = await import('../server/services/aurorahistory.js');
+const { darkHours, classifyNight, getAuroraHistory, seasonRange, latestSeasons } = await import('../server/services/aurorahistory.js');
 const { append, validate } = await import('../server/services/ingest.js');
 const { parseGfz } = await import('../server/connectors/gfz.js');
 const { buildSamples } = await import('../server/services/model.js');
@@ -67,4 +67,30 @@ test('training counts each departure once (later record wins)', async () => {
   const recs = [{ tourId: 5, departure: '2026-12-01T21:00:00Z', outcome: 'ran', snapshot: { g: 10 } }, { tourId: 5, departure: '2026-12-01T21:00:00.000Z', outcome: 'ran', aurora: 'no', snapshot: { g: 10 } }];
   const { samples } = await buildSamples(recs, tours);
   assert.equal(samples.length, 1);
+});
+
+test('seasons: winter = 1 Sep to 15 Apr, capped at the ERA5 lag; list starts with this winter', () => {
+  const now = new Date('2026-12-15T10:00:00Z');
+  assert.deepEqual(latestSeasons(now), [2026, 2025, 2024]);
+  assert.deepEqual(latestSeasons(new Date('2026-05-01T00:00:00Z')), [2025, 2024, 2023]);
+  const r = seasonRange(2025, now);
+  assert.equal(new Date(r.start).toISOString().slice(0, 10), '2025-09-01'); assert.equal(new Date(r.end).toISOString().slice(0, 10), '2026-04-15'); assert.equal(r.days, 227);
+  assert.equal(new Date(seasonRange(2026, now).end).toISOString().slice(0, 10), '2026-12-09');
+  assert.throws(() => seasonRange(2027, now), /no archived nights/);
+});
+
+test('getAuroraHistory season mode uses the ERA5 archive (models=era5) for a whole past winter', async () => {
+  const now = new Date('2026-12-15T10:00:00Z'), tours = [{ id: 5, name: 'Norðurljós', type: 'aurora', lat: RVK[0], lon: RVK[1] }];
+  const seen = [];
+  setFetch(async url => {
+    const u = String(url); seen.push(u);
+    if (u.includes('gfz')) { const t = [], kp = []; for (let ms = Date.parse('2025-08-31T00:00:00Z'); ms < Date.parse('2026-04-18T00:00:00Z'); ms += 3 * 3600e3) { t.push(new Date(ms).toISOString()); kp.push(2.67); } return { ok: true, status: 200, json: async () => ({ datetime: t, Kp: kp }) }; }
+    if (u.includes('archive-api')) { const time = [], cc = []; for (let ms = Date.parse('2025-09-01T00:00:00Z'); ms < Date.parse('2026-04-17T00:00:00Z'); ms += 3600e3) { time.push(new Date(ms).toISOString().slice(0, 16)); cc.push(20); } return { ok: true, status: 200, json: async () => ({ hourly: { time, cloud_cover: cc } }) }; }
+    throw new Error('unexpected ' + u);
+  });
+  const r = await getAuroraHistory({ season: 2025, now, tours, mode: 'auto' });
+  assert.equal(r.season, 2025); assert.equal(r.cloudSource, 'era5'); assert.equal(r.sites[0].nights.length, 227);
+  assert.ok(seen.some(u => u.includes('archive-api') && u.includes('models=era5') && u.includes('start_date=2025-09-01')));
+  assert.equal(r.sites[0].nights.find(n => n.night === '2025-12-01').status, 'good');
+  setFetch(async () => { throw new Error('blocked'); });
 });
