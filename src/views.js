@@ -143,7 +143,7 @@ function drawDetail(all){
     if(alt)acts.push({h:`Bjóða varaferð · ${alt.t.name}`,d:`${capOf(alt)-alt.pax} laus sæti ${hhmm(alt.h)}, ${pct(alt.R.go)} líkur á að hún fari fram. Mismunur á verði: ${fmtISK(alt.t.price-t.price)}.`,b:"Bjóða"});
     acts.push({h:"Láta leiðsögn og bílstjóra vita",d:"Vaktaplan uppfærist sjálfkrafa þegar ákvörðun er staðfest.",b:"Undirbúa"});
   }
-  const fx=R.parts.map(p=>`<tr><td>${FL[p.k][0]}</td><td class="num ${p.v>=p.lo?"over":""}">${String(p.v).replace(".",",")} ${FL[p.k][1]}</td><td class="num">${p.lo}–${p.hi}</td><td class="num"><span class="mini"><i style="width:${p.r*100}%;background:${p.r>.6?"var(--cancel)":p.r>.2?"var(--change)":"var(--go)"}"></i></span></td></tr>`).join("");
+  const fx=R.parts.map(p=>`<tr><td>${FL[p.k][0]}</td><td class="num ${(p.lo>p.hi?p.v<=p.lo:p.v>=p.lo)?"over":""}">${String(p.v).replace(".",",")} ${FL[p.k][1]}</td><td class="num">${p.lo>p.hi?`${String(p.lo).replace(".",",")} → ${String(p.hi).replace("-","−")} (lægra = verra)`:`${p.lo}–${p.hi}`}</td><td class="num"><span class="mini"><i style="width:${p.r*100}%;background:${p.r>.6?"var(--cancel)":p.r>.2?"var(--change)":"var(--go)"}"></i></span></td></tr>`).join("");
   const el=document.getElementById("brottfor");
   el.innerHTML=`
    <div class="ph"><div><h2>${t.name}</h2><span class="s">${dayLbl(d.h)} · kl. ${hhmm(d.h)}–${hhmm(d.h+t.dur)} · ${TYPES[t.type].n} · ${REG[t.r].n} · ${d.pax}/${capOf(d)} sæti bókuð</span></div>
@@ -220,6 +220,8 @@ const fmtUtc=s=>{const x=new Date(s);return `${dayLbl(Math.round((x-START)/3600e
 function extraNotes(d){
   const out=[],t=d.t;
   const o=OBS&&(OBS[siteOf(t)]||OBS[t.r]);
+  const nc=risk(t,d.h).nowcast;
+  if(nc)out.push(`<b>Mæling leiðréttir spána</b>: ${esc(nc.station)}${nc.km!=null?" ("+nc.km+" km)":""} mælir hviður ${String(nc.obsG).replace(".",",")} m/s en spáin sagði ${String(Math.round(nc.fcG*10)/10).replace(".",",")} m/s. Mismuninum er bætt við næstu ${NC_HOURS} klst. og hann dvínar með tíma og fjarlægð.`);
   if(o&&(o.g!=null||o.w!=null))out.push(`Mæling núna${o.name?" ("+esc(o.name)+(o.km!=null?", "+o.km+" km":"")+")":""}: ${o.g!=null?"hviður "+String(o.g).replace(".",",")+" m/s":"vindur "+String(o.w).replace(".",",")+" m/s"}.`);
   if(t.type==="aurora"&&KP&&KP.length){
     const at=hDate(d.h).getTime();const k=KP.reduce((b,x)=>Math.abs(new Date(x.t)-at)<Math.abs(new Date(b.t)-at)?x:b);

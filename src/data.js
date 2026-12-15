@@ -21,13 +21,13 @@ const TYPES={
  hike:{n:"Jöklaganga",f:{g:[17,28],p:[3,9]}},
  cave:{n:"Íshellir",f:{g:[18,29],p:[2.5,7],t:[4,9]}},
  snork:{n:"Yfirborðsköfun",f:{g:[14,24],p:[4,10]}},
- aurora:{n:"Norðurljós",f:{c:[55,92],g:[18,28]}},
+ aurora:{n:"Norðurljós",f:{c:[55,92],g:[18,28],kp:[2,-1]}},
  whale:{n:"Hvalaskoðun",f:{s:[1.8,3.2],g:[15,24]}},
  jeep:{n:"Ofurjeppi",f:{g:[19,31],p:[4,10]}},
  raft:{n:"Flúðasigling",f:{g:[16,27],p:[4,9]}},
  atv:{n:"Fjórhjól",f:{g:[17,28],p:[3,8]}},
 };
-const FL={g:["Vindhviður","m/s"],p:["Úrkoma","mm/klst"],c:["Skýjahula","%"],s:["Ölduhæð","m"],t:["Hiti (bráðnun)","°C"]};
+const FL={g:["Vindhviður","m/s"],p:["Úrkoma","mm/klst"],c:["Skýjahula","%"],s:["Ölduhæð","m"],t:["Hiti (bráðnun)","°C"],kp:["Norðurljósavirkni (Kp, besta klst.)",""]};
 
 const TOURS=[
  {id:1,name:"Vélsleðar á Langjökli",type:"snow",r:"hl",ll:[-20.2,64.6],dep:[10,13],dur:3,pax:[38,44,30],cap:48,price:39900},
