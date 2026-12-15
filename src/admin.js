@@ -49,6 +49,7 @@
       [s.brand.phone || s.brand.email, 'Add contact details for guests', 'Phone / email shown to guests who need help. Set them under Settings.', 'settings'],
     ];
     return [
+      o.databaseError ? h('div', { class: 'banner bad' }, h('div', {}, h('b', {}, 'Gagnagrunnstenging (DATABASE_URL) er röng'), h('p', {}, `${o.databaseError}. Í Neon: Dashboard → Connect → afritaðu alla "pooled connection string" og settu hana í Vercel → Environment Variables → DATABASE_URL, síðan Redeploy.`))) : null,
       o.ephemeralStorage ? h('div', { class: 'banner bad' }, h('div', {}, h('b', {}, 'Temporary storage (Vercel)'), h('p', {}, 'Guests, decisions, tours and settings are kept only in this server instance\'s temporary memory and are LOST when it restarts or scales. Use this deployment for a demo. For real use, set DATABASE_URL (Neon) in Vercel, or run the Docker setup on a host with a disk.'))) : null,
       h('div', { class: `banner ${live ? 'good' : 'warn'}` }, h('div', {}, h('b', {}, live ? 'Guest messaging is LIVE' : 'Guest messaging is in DRY-RUN'), h('p', {}, live ? 'Messages are really sent by SMS and email.' : 'Messages are created and stored in the outbox so you can review them, but nothing is sent. Set MESSAGING_MODE=live on the server when ready.'))),
       h('div', { class: 'grid' },

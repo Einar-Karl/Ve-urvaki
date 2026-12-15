@@ -72,3 +72,13 @@ test('env admin login: ADMIN_USERNAME alias, email usernames ignore case', async
     assert.equal(login('einkjon@example.com', 'pw-123456'), 'admin');
   } finally { for (const k of ['ADMIN_USERNAME', 'ADMIN_USER', 'ADMIN_PASSWORD']) delete process.env[k]; }
 });
+
+test('a malformed DATABASE_URL is reported and ignored instead of locking the app', async () => {
+  const { dbConfigError, dbUrl } = await import('../server/lib/store.js');
+  assert.match(dbConfigError('psql neondb'), /not a URL/);
+  assert.match(dbConfigError('https://x.neon.tech/db'), /postgresql/);
+  assert.match(dbConfigError('postgresql://ep-x.neon.tech'), /missing/);
+  assert.equal(dbConfigError('postgresql://u:p@ep-x-pooler.eu-central-1.aws.neon.tech/neondb?sslmode=require'), null);
+  process.env.DATABASE_URL = 'not a url';
+  try { assert.equal(dbUrl(), ''); } finally { delete process.env.DATABASE_URL; }
+});

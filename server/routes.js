@@ -18,7 +18,7 @@ import * as cases from './services/cases.js';
 import { listOutbox, sendTest, mode as messagingMode } from './services/messaging.js';
 import { resetRegistry, loadConnectors, isEnabled } from './registry.js';
 import { parseCsv } from './lib/csv.js';
-import { col, dbEnabled } from './lib/store.js';
+import { col, dbEnabled, dbConfigError } from './lib/store.js';
 import { LANGS } from './lib/i18n.js';
 import * as cams from './services/cameras.js';
 import * as wh from './services/webhooks.js';
@@ -87,7 +87,7 @@ export async function adminRoutes({ req, res, p, url, send, json }) {
   switch (seg[0]) {
     case 'overview': {
       const all = await loadConnectors(), list = cases.listCases();
-      return ok({ ephemeralStorage: !!process.env.VERCEL && !dbEnabled(), messagingMode: messagingMode(), publicBaseUrl: process.env.PUBLIC_BASE_URL || null, toursDemo: readTours().demo,
+      return ok({ ephemeralStorage: !!process.env.VERCEL && !dbEnabled(), databaseError: dbConfigError(), messagingMode: messagingMode(), publicBaseUrl: process.env.PUBLIC_BASE_URL || null, toursDemo: readTours().demo,
         counts: { tours: readTours().tours.length, guests: listGuests().length, cases: list.length, awaitingGuest: list.filter(c => c.state === 'sent' && !c.choice).length,
           pending: list.filter(c => c.choice && c.choice.status === 'pending').length, approved: list.filter(c => c.choice && c.choice.status === 'approved').length },
         connectors: all.map(c => ({ id: c.id, kinds: c.kinds, enabled: isEnabled(c.id), configured: c.configured ? c.configured() : true })),

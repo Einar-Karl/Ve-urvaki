@@ -17,7 +17,22 @@ const cache = new Map();
 
 // ---------- database plumbing ----------
 let runner = null;                                   // { query(text, params) -> rows[] }; tests inject a fake with setDb()
-export const dbUrl = () => process.env.DATABASE_URL || process.env.POSTGRES_URL || '';
+const rawDbUrl = () => (process.env.DATABASE_URL || process.env.POSTGRES_URL || '').trim().replace(/^['"]|['"]$/g, '');
+// Why the configured value cannot be used (null = fine or not set). A malformed value is a settings mistake, not an
+// outage: the app then runs on the file store and shows this message, instead of refusing every request.
+export function dbConfigError(v = rawDbUrl()) {
+  if (!v) return null;
+  let u; try { u = new URL(v); } catch { return 'DATABASE_URL is not a URL. Paste the whole connection string, starting with postgresql://'; }
+  if (!/^postgres(ql)?:$/.test(u.protocol)) return `DATABASE_URL must start with postgresql:// (it starts with ${u.protocol}//)`;
+  if (!u.username || !u.hostname || u.pathname.length < 2) return 'DATABASE_URL is missing the user, host or database name (postgresql://user:password@host/dbname)';
+  return null;
+}
+let warned = false;
+export const dbUrl = () => {
+  const v = rawDbUrl(), err = dbConfigError(v);
+  if (err && !warned) { warned = true; console.error(`[store] ${err}. Using temporary file storage until it is fixed.`); }
+  return err ? '' : v;
+};
 export const dbEnabled = () => !!(runner || dbUrl());
 async function db() {
   if (!runner) {
