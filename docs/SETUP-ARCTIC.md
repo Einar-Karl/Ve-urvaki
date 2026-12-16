@@ -82,6 +82,20 @@ Signing follows Bókun's documented scheme (HMAC-SHA1 over date + access key + m
 names in the availability response. After step 7, `check` prints the real field names. If they differ
 from what `server/connectors/bokun.js` expects, that's a ten-minute fix.
 
+**Try it first on Bókun's test server (demo data).** Bókun runs a separate test environment with its own
+accounts and made-up bookings. Its REST API is at `https://api.bokuntest.com` (Bókun's developer docs, same
+page as above). Ask Bókun support for a demo/test account (their help centre says they provide demo access for
+testing), create an API key pair *in that test account*, then set on the server (Vercel → Settings →
+Environment Variables, not in chat):
+
+    BOKUN_BASE=https://api.bokuntest.com
+    BOKUN_ACCESS_KEY=…   # from the TEST account
+    BOKUN_SECRET_KEY=…
+
+and put the test account's product IDs in `bokunProductId`. The dashboard then reads real Bókun-format data
+from the test server, and the simulation's phone flow shows "Bókun prófun". Switch to production by removing
+`BOKUN_BASE` and replacing the keys. Test and production keys are different; never mix them.
+
 **Alternative with no API access:** export the day's departures to a spreadsheet and push them with
 `npm run import:bookings` (template: `docs/bookings-template.csv`), or POST them from Zapier/Make to
 `/api/ingest/bookings`. The dashboard uses them automatically.

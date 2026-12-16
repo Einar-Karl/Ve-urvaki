@@ -27,8 +27,14 @@
   const time = iso => new Date(iso).toISOString().slice(11, 16);
   const whenFull = iso => `${dayFmt(iso)} ${T('at')} ${time(iso)}`;
 
+  // Simulation: /g/hermun?t=…&d=… shows this page for a made-up guest; the query travels with every call.
+  const DEMO = token === 'hermun', demoQ = () => { const u = new URLSearchParams(location.search); return u; };
+  const apiQ = lang => { const u = DEMO ? demoQ() : new URLSearchParams(); if (lang) u.set('lang', lang); const s = u.toString(); return s ? `?${s}` : ''; };
+  // Tell a simulation that embeds this page what the guest is doing (same origin only).
+  const tellParent = (step, extra = {}) => { try { if (window.parent !== window) window.parent.postMessage({ vv: 'guest', step, ...extra }, location.origin); } catch { /* ignore */ } };
+
   async function load(lang) {
-    const q = lang ? `?lang=${lang}` : '';
+    const q = apiQ(lang);
     const r = await fetch(`/api/guest/${encodeURIComponent(token)}${q}`);
     if (r.status === 404) { v = null; return; }
     if (!r.ok) throw new Error(String(r.status));
@@ -134,10 +140,10 @@
     busy = true; error = ''; render();
     try {
       const body = { type: option, ...(pick ? { departure: pick.departure, tourId: pick.tourId } : {}) };
-      const r = await fetch(`/api/guest/${encodeURIComponent(token)}/choose`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      const r = await fetch(`/api/guest/${encodeURIComponent(token)}/choose${DEMO ? apiQ(v.lang) : ''}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
       const j = await r.json();
       if (!r.ok) { error = j.error || T('err_generic'); if (r.status === 409) { await load(v.lang); view = 'done'; } else if (/no longer available/.test(error)) { await load(v.lang); view = 'pick'; pick = null; } }
-      else { v = j; view = 'done'; }
+      else { v = j; view = 'done'; tellParent('chosen', { choice: v.choice, lang: v.lang }); }
     } catch { error = T('err_generic'); }
     busy = false; render();
   }
@@ -147,12 +153,27 @@
     const nodes = v.choice && view !== 'choose' && view !== 'pick' && view !== 'confirm' ? doneView()
       : view === 'pick' ? pickView() : view === 'confirm' ? confirmView()
       : v.choice ? doneView() : chooseView();
+    if (v.demo) nodes.unshift(h('p', { class: 'demo' }, v.lang === 'is' ? 'Hermun: ekkert er vistað eða sent' : v.lang === 'de' ? 'Simulation: nichts wird gespeichert oder gesendet' : 'Simulation: nothing is saved or sent'));
     app.replaceChildren(...nodes);
+    tellParent(v.choice && !['choose', 'pick', 'confirm'].includes(view) ? 'done' : view, { option });
     const f = document.getElementById('h1'); if (f) f.focus({ preventScroll: true });
     window.scrollTo({ top: 0 });
   }
 
   function fail(msg) { document.title = 'Booking'; app.replaceChildren(h('section', { class: 'card done' }, h('h1', {}, msg || 'This link is not valid or has expired.'))); }
+
+  // Simulation only: the embedding page can ask us to choose the first option, step by step, so it can be watched.
+  if (DEMO) window.addEventListener('message', e => {
+    if (e.origin !== location.origin || !e.data || e.data.vv !== 'autopick' || !v || v.choice || busy || window.__picking) return;
+    window.__picking = true;
+    const o = v.options, type = o.rebook.length ? 'rebook' : o.switch.length ? 'switch' : o.credit ? 'credit' : o.refund ? 'refund' : null;
+    if (!type) { window.__picking = false; return; }
+    const steps = [];
+    if (type === 'rebook' || type === 'switch') { steps.push(() => go('pick', type), () => { pick = (type === 'rebook' ? o.rebook : o.switch)[0]; render(); }, () => go('confirm', type)); }
+    else steps.push(() => go('confirm', type));
+    steps.push(() => { window.__picking = false; return submit(); });
+    steps.forEach((f, i) => setTimeout(f, 700 * (i + 1)));
+  });
 
   document.getElementById('lang').addEventListener('change', async e => { const l = e.target.value; await load(l); const u = new URL(location.href); u.searchParams.set('lang', l); history.replaceState(null, '', u); render(); });
   const wanted = new URLSearchParams(location.search).get('lang') || undefined;

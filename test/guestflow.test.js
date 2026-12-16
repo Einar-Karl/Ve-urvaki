@@ -237,3 +237,25 @@ test('risk engine: a closed access road overrides the weather within 24 h (same 
   assert.equal(blocked.riskAt(2, new Date(calm.nowMs + 40 * 3600e3).toISOString()).road, undefined);   // beyond 24 h the road state is not assumed
   assert.equal(calm.riskAt(2, new Date(calm.startMs + 200 * 3600e3).toISOString()), null);              // outside the forecast window
 });
+
+test('simulation guest page (/g/hermun): real options for a made-up guest, nothing stored, sent or emitted', async () => {
+  const before = { cases: col('cases').all().length, outbox: col('outbox').all().length, audit: col('audit').all().length };
+  const srv = createServer(); await new Promise(r => srv.listen(0, r));
+  const base = `http://127.0.0.1:${srv.address().port}`;
+  try {
+    const q = `t=2&d=${encodeURIComponent(DEP)}&k=cancelled&lang=is&pax=2&r=wind&gust=31&limit=28`;
+    const page = await fetch(`${base}/g/hermun?${q}`);
+    assert.equal(page.headers.get('x-frame-options'), 'SAMEORIGIN');
+    assert.equal((await fetch(`${base}/g/abc123`)).headers.get('x-frame-options'), 'DENY');
+    const v = await (await fetch(`${base}/api/guest/hermun?${q}`)).json();
+    assert.equal(v.demo, true); assert.equal(v.tour.id, 2); assert.equal(v.lang, 'is'); assert.equal(v.reason.code, 'wind');
+    assert.ok(v.options.refund && v.options.credit);
+    const r = await fetch(`${base}/api/guest/hermun/choose?${q}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ type: 'refund' }) });
+    const after = await r.json();
+    assert.equal(r.status, 200); assert.equal(after.choice.type, 'refund'); assert.equal(after.choice.status, 'pending');
+    const m = await (await fetch(`${base}/api/guest/hermun/messages?${q}&choice=${encodeURIComponent(JSON.stringify(after.choice))}`)).json();
+    assert.match(m.first.sms, /\/g\/hermun\?/); assert.ok(m.confirm.sms && m.approved.sms); assert.match(m.todo, /Refund/);
+    assert.equal((await fetch(`${base}/api/guest/hermun/choose?${q}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ type: 'nope' }) })).status, 400);
+  } finally { srv.close(); }
+  assert.deepEqual({ cases: col('cases').all().length, outbox: col('outbox').all().length, audit: col('audit').all().length }, before);
+});

@@ -39,12 +39,24 @@ export function limited(ip, max = 60, now = Date.now()) {
 async function riskCtx() { try { return await getRiskContext(); } catch { return null; } }
 
 export async function guestRoutes({ req, res, p, url, send, json }) {
-  if (p.startsWith('/g/') && req.method === 'GET') { send(res, 200, readFileSync(`${ROOT}guest.html`), 'text/html; charset=utf-8'); return true; }
-  const m = p.match(/^\/api\/guest\/([\w-]+)(\/choose)?$/);
+  // Only the simulation page may be framed (by the dashboard's phone flow, same origin); real guest links never.
+  if (p.startsWith('/g/') && req.method === 'GET') { if (p === '/g/hermun') res.vvFrame = 'SAMEORIGIN'; send(res, 200, readFileSync(`${ROOT}guest.html`), 'text/html; charset=utf-8'); return true; }
+  const m = p.match(/^\/api\/guest\/([\w-]+)(\/choose|\/messages)?$/);
   if (!m) return false;
   const ip = req.socket.remoteAddress || '?';
   if (limited(ip)) return bad(send, res, 429, 'too many requests, please wait a minute');
   try {
+    if (m[1] === cases.DEMO_TOKEN) {                    // simulation: the real page for a made-up guest, nothing stored
+      const q = Object.fromEntries(['t', 'd', 'k', 'lang', 'pax', 'r', 'gust', 'limit', 'precip', 'road'].map(k => [k, url.searchParams.get(k) || undefined]));
+      if (!m[2] && req.method === 'GET') return (send(res, 200, await cases.demoView(q, { ctx: await riskCtx() })), true);
+      if (m[2] === '/choose' && req.method === 'POST') return (send(res, 200, await cases.demoChoose(q, await json(req), { ctx: await riskCtx() })), true);
+      if (m[2] === '/messages' && req.method === 'GET') {
+        let choice = null; try { choice = JSON.parse(url.searchParams.get('choice') || 'null'); } catch { /* ignore */ }
+        return (send(res, 200, cases.demoMessages(q, { choice })), true);
+      }
+      return false;
+    }
+    if (m[2] === '/messages') return false;
     if (!m[2] && req.method === 'GET') {
       const v = await cases.guestView(m[1], { lang: url.searchParams.get('lang') || undefined, ctx: await riskCtx() });
       return v ? (send(res, 200, v), true) : bad(send, res, 404, 'invalid or expired link');

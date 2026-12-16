@@ -159,6 +159,10 @@ export async function guestView(token, { lang: wanted, ctx, nowMs = Date.now() }
   if (!c || Date.parse(c.expiresAt) < nowMs) return null;
   const g = getGuest(c.guestId);
   if (!g) return null;
+  return buildView(c, g, { lang: wanted, ctx, nowMs });
+}
+
+async function buildView(c, g, { lang: wanted, ctx, nowMs = Date.now() } = {}) {
   const tour = tourOf(c.tourId);
   const lang = normLang(wanted || g.lang || getSettings().defaultLang);
   const policy = getPolicy(), s = getSettings();
@@ -207,6 +211,20 @@ export async function choose(token, body, { ctx, nowMs = Date.now() } = {}) {
   if (!c || Date.parse(c.expiresAt) < nowMs) throw new GuestError('invalid or expired link', 404);
   const g = getGuest(c.guestId); if (!g) throw new GuestError('invalid or expired link', 404);
   if (c.choice && ['approved', 'done'].includes(c.choice.status)) throw new GuestError('already being handled', 409);
+  const choice = await makeChoice(c, g, body, { ctx, nowMs });
+  const prev = c.choice ? [...c.history, { ...c.choice, replacedAt: choice.at }] : c.history;
+  const next = { ...c, choice, history: prev, state: 'responded' };
+  cases().put(next);
+  audit(`guest:${g.ref}`, 'guest.choose', { id: c.id, type: choice.type, departure: choice.departure });
+  emit('guest.choice_made', { caseId: c.id, bookingRef: g.ref, tourId: c.tourId, departure: c.departure, kind: c.kind, choice: { type: choice.type, departure: choice.departure || null, tourId: choice.tourId ?? null, amountISK: choice.amountISK ?? null }, pax: g.pax });
+  const lang = langOf(g);
+  if (getPolicy().autoApprove[choice.type]) await resolve(c.id, 'approve', 'auto-approved by policy', 'system');
+  else await notify('confirm', cases().get(c.id), g, lang);
+  return guestView(token, { ctx, nowMs });
+}
+
+// Validates a guest's pick against what is on offer right now and returns the choice record (nothing is stored).
+async function makeChoice(c, g, body, { ctx, nowMs = Date.now() } = {}) {
   const policy = getPolicy(), tour = tourOf(c.tourId), m = money_options(c, g, tour);
   const type = body && body.type;
   if (!['rebook', 'switch', 'credit', 'refund', 'keep'].includes(type) || !policy.offer[type]) throw new GuestError('that option is not available');
@@ -222,16 +240,57 @@ export async function choose(token, body, { ctx, nowMs = Date.now() } = {}) {
   } else if (type === 'credit') choice.amountISK = m.creditISK;
   else if (type === 'refund') choice.amountISK = m.refundISK;
   else if (type === 'keep' && !(c.kind === 'warning' && Date.parse(decisionDeadline(c.departure)) > nowMs)) throw new GuestError('that option is not available');
+  return choice;
+}
 
-  const prev = c.choice ? [...c.history, { ...c.choice, replacedAt: choice.at }] : c.history;
-  const next = { ...c, choice, history: prev, state: 'responded' };
-  cases().put(next);
-  audit(`guest:${g.ref}`, 'guest.choose', { id: c.id, type, departure: choice.departure });
-  emit('guest.choice_made', { caseId: c.id, bookingRef: g.ref, tourId: c.tourId, departure: c.departure, kind: c.kind, choice: { type, departure: choice.departure || null, tourId: choice.tourId ?? null, amountISK: choice.amountISK ?? null }, pax: g.pax });
-  const lang = langOf(g);
-  if (policy.autoApprove[type]) await resolve(c.id, 'approve', 'auto-approved by policy', 'system');
-  else await notify('confirm', cases().get(c.id), g, lang);
-  return guestView(token, { ctx, nowMs });
+// ---------- simulation ("Hermun") ----------
+// /g/hermun?t=<tourId>&d=<departure ISO>&k=cancelled|warning&lang=is&pax=3 shows the REAL guest page for a made-up
+// guest on a real departure: real alternatives, seats, prices and policy. Nothing is stored, sent or emitted.
+export const DEMO_TOKEN = 'hermun';
+const DEMO_NAMES = { is: 'Sigrún', en: 'Emma', de: 'Lukas' };
+function demoCase(q = {}, nowMs = Date.now()) {
+  const tours = readTours().tours;
+  const tour = tours.find(t => String(t.id) === String(q.t)) || tours[0];
+  if (!tour) throw new GuestError('no tours configured', 404);
+  let dep = q.d && !Number.isNaN(Date.parse(q.d)) ? new Date(q.d).toISOString() : null;
+  if (!dep) { const d = new Date(nowMs + DAY); d.setUTCHours(...String((tour.departures || ['09:00'])[0]).split(':').map(Number), 0, 0); dep = d.toISOString(); }
+  const lang = normLang(q.lang || 'is'), pax = Math.min(12, Math.max(1, parseInt(q.pax, 10) || 2));
+  const kind = q.k === 'warning' ? 'warning' : 'cancelled';
+  const g = { ref: 'HERMUN-1', name: `${DEMO_NAMES[lang] || 'Emma'} Demo`, pax, lang, phone: '+3546990000', paidISK: (tour.priceISK || 0) * pax, source: 'demo' };
+  const c = { id: 'hermun', ref: g.ref, token: DEMO_TOKEN, guestId: null, tourId: tour.id, departure: dep, kind, history: [], state: 'sent',
+    reason: q.r ? safeReason(q) : { code: 'generic' }, expiresAt: new Date(Date.parse(dep) + 30 * DAY).toISOString() };
+  return { c, g, tour, lang };
+}
+function safeReason(q) {
+  const gust = Number(q.gust), limit = Number(q.limit);
+  if (q.r === 'wind' && Number.isFinite(gust)) return { code: 'wind', gust, limit: Number.isFinite(limit) ? limit : null };
+  if (['rain', 'cloud', 'road'].includes(q.r)) return { code: q.r, precip: Number(q.precip) || 0, road: String(q.road || '').slice(0, 60) };
+  return { code: 'generic' };
+}
+export async function demoView(q, { ctx, nowMs = Date.now() } = {}) {
+  const { c, g } = demoCase(q, nowMs);
+  return { ...(await buildView(c, g, { lang: q.lang, ctx, nowMs })), demo: true };
+}
+export async function demoChoose(q, body, { ctx, nowMs = Date.now() } = {}) {
+  const { c, g } = demoCase(q, nowMs);
+  const choice = await makeChoice(c, g, body, { ctx, nowMs });
+  return { ...(await buildView({ ...c, choice, state: 'responded' }, g, { lang: q.lang, ctx, nowMs })), demo: true };
+}
+// The texts the guest would get at each step, exactly as messaging composes them, with a relative demo link.
+export function demoMessages(q, { choice, nowMs = Date.now() } = {}) {
+  const { c, g, tour, lang } = demoCase(q, nowMs);
+  const link = `/g/${DEMO_TOKEN}?${new URLSearchParams(Object.entries(q).filter(([, v]) => v != null && v !== '')).toString()}`;
+  const ctxFor = extra => ({ ...context(c, g, tour, lang, extra), link });
+  const first = compose(c.kind, ctxFor());
+  const out = { lang, phone: g.phone, name: g.name, from: getSettings().brand.name, first: { sms: first.sms.text, subject: first.email.subject, email: first.email.text } };
+  if (choice && choice.type) {
+    const ct = choiceText(lang, choice, g);
+    const conf = compose('confirm', ctxFor({ choiceText: ct })), appr = compose('approved', ctxFor({ choiceText: ct }));
+    out.confirm = { sms: conf.sms.text, subject: conf.email.subject };
+    out.approved = { sms: appr.sms.text, subject: appr.email.subject };
+    out.todo = todoFor({ ...c, choice }, g);
+  }
+  return out;
 }
 
 async function notify(kind, c, g, lang) {

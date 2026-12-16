@@ -23,6 +23,7 @@ import { loadConnectors, withKind } from './registry.js';
 import { getForecast } from './services/forecast.js';
 import { getHistory } from './services/history.js';
 import { checkAll } from './services/health.js';
+import { flowStatus } from './services/flow.js';
 import { append, read, toCsvEU, KINDS } from './services/ingest.js';
 import { getBookings } from './services/bookings.js';
 import { getRoads } from './services/roads.js';
@@ -50,7 +51,7 @@ const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; ch
 
 const SEC = { 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Frame-Options': 'DENY' };
 const send = (res, code, body, type = 'application/json; charset=utf-8') => {
-  res.writeHead(code, { 'Content-Type': type, 'Cache-Control': 'no-store', ...SEC });
+  res.writeHead(code, { 'Content-Type': type, 'Cache-Control': 'no-store', ...SEC, ...(res.vvFrame ? { 'X-Frame-Options': res.vvFrame } : {}) });
   res.end(typeof body === 'string' || Buffer.isBuffer(body) ? body : JSON.stringify(body));
 };
 const fail = (res, e, code = 502) => send(res, code, { error: e.message });
@@ -151,6 +152,7 @@ const route = async (req, res) => {
       if (p === '/api/forecast') return send(res, 200, await getForecast({ mode, sites: siteSet().sites }));
       if (p === '/api/history') return send(res, 200, await getHistory({ mode, sites: siteSet().sites }));
       if (p === '/api/health') return send(res, 200, await checkAll({ force: url.searchParams.has('force') }));
+      if (p === '/api/flow') return send(res, 200, await flowStatus());
       if (p === '/api/observations') return send(res, 200, await getObservations({ sites: siteSet().sites }));
       if (p === '/api/aurora/now') {
         const tours = siteSet().tours;

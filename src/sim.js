@@ -87,9 +87,10 @@ function simStart(){
   simShow(0);
 }
 
-function simKeys(e){if(!SIM)return;if(e.key==="Escape")simEnd();else if(e.key==="ArrowRight")simShow(SIM.i+1);else if(e.key==="ArrowLeft")simShow(SIM.i-1)}
+function simKeys(e){if(!SIM||(typeof FLOW!=="undefined"&&FLOW))return;if(e.key==="Escape")simEnd();else if(e.key==="ArrowRight")simShow(SIM.i+1);else if(e.key==="ArrowLeft")simShow(SIM.i-1)}
 
 function simEnd(){
+  if(typeof flowClose==="function")flowClose();
   if(!SIM)return;clearInterval(SIM.timer);clearInterval(SIM.anim);
   document.removeEventListener("keydown",simKeys);
   ["simbox","simbanner","simphone"].forEach(id=>{const e=document.getElementById(id);if(e)e.remove()});
@@ -151,7 +152,7 @@ function simShow(i){
   const ph=document.getElementById("simphone");if(ph&&i!==6&&i!==7)ph.remove();
   const box=document.getElementById("simbox");
   box.innerHTML=`<div class="sh"><span class="k">${T.title} · ${i+1}/${T.s.length}</span>
-      <button class="lnk" id="simLang">${T.lang}</button><button class="x" id="simX" aria-label="${T.close}">×</button></div>
+      <button class="lnk" id="simFlowBtn">${SIM.lang==="is"?"📱 Símaferlið":"📱 Phone flow"}</button><button class="lnk" id="simLang">${T.lang}</button><button class="x" id="simX" aria-label="${T.close}">×</button></div>
     <div class="dots">${T.s.map((_,k)=>`<i class="${k<=i?"on":""}"></i>`).join("")}</div>
     <h3>${h}</h3><p>${body}</p>
     <div class="fd"><b>${T.feed}</b><ul id="simfeed"></ul></div>
@@ -162,6 +163,7 @@ function simShow(i){
   document.getElementById("simPrev").onclick=()=>{SIM.auto=false;simShow(SIM.i-1)};
   document.getElementById("simNext").onclick=()=>{SIM.auto=false;simShow(SIM.i+1)};
   document.getElementById("simX").onclick=simEnd;
+  document.getElementById("simFlowBtn").onclick=()=>{SIM.auto=false;flowOpen()};
   document.getElementById("simLang").onclick=()=>{SIM.lang=SIM.lang==="is"?"en":"is";simShow(SIM.i)};
   document.getElementById("simAuto").onclick=()=>{SIM.auto=!SIM.auto;if(SIM.auto)simShow(SIM.i+1);else simShow(SIM.i)};
   if(back||i===0)SIM.feed=[];
@@ -177,7 +179,7 @@ function simShow(i){
     case 5: { selKey=d.w.key;render();const b=document.querySelector('#brottfor .decide');focusOn(b?b.parentElement:"#brottfor");
       const btn=b&&b.querySelector('[data-o="cancelled"]');if(btn){btn.classList.add("simpress")}
       feed(E.decided,"ok");feed(E.hook,"hook");feed(E.guides);break }
-    case 6: focusOn("#brottfor");phone(d,T);feed(E.sms(d.pax),"ok");break;
+    case 6: focusOn("#brottfor");phone(d,T);feed(E.sms(d.pax),"ok");if(!SIM.auto&&!back)flowOpen();break;
     case 7: if(!document.getElementById("simphone"))phone(d,T);tally(d,T);break;
     case 8: focusOn("#kpis");feed(E.resolved,"hook");break;
     case 9: focusOn("#saga");feed(E.learn,"ok");break;
@@ -190,6 +192,7 @@ function simShow(i){
   if(bar&&badge){const b=document.createElement("button");b.className="simbtn";b.id="simStart";b.type="button";
     b.innerHTML='<svg viewBox="0 0 12 12" width="10" height="10" aria-hidden="true"><path d="M2.5 1.2v9.6L10.5 6z" fill="currentColor"/></svg>Hermun';
     b.title="Sýna hvernig dagur vaktstjóra lítur út (ekkert er sent)";b.onclick=simStart;bar.insertBefore(b,badge)}
-  if(/[?&#]hermun\b|[?&]sim\b/.test(location.search+location.hash)){
+  if(/[?&]simi\b/.test(location.search)){const wait=()=>DEPS.length&&document.querySelector("#queue .qrow")?flowOpen():setTimeout(wait,300);setTimeout(wait,500)}
+  else if(/[?&#]hermun\b|[?&]sim\b/.test(location.search+location.hash)){
     const wait=()=>DEPS.length&&document.querySelector("#queue .qrow")?simStart():setTimeout(wait,300);setTimeout(wait,500)}
 })();

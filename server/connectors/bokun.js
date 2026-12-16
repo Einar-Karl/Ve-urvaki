@@ -56,7 +56,7 @@ export function parseAvailabilities(list, tour) {
 
 export default {
   id: 'bokun',
-  label: 'Bókun · bókanir',
+  get label() { return /bokuntest/.test(BASE()) ? 'Bókun · bókanir (prófunarumhverfi)' : 'Bókun · bókanir'; },
   kinds: ['bookings'],
   license: 'Bókun API terms apply (bokun.io/api-terms)',
   attribution: 'Bookings: Bókun',
