@@ -24,6 +24,7 @@ import { getForecast } from './services/forecast.js';
 import { getHistory } from './services/history.js';
 import { checkAll } from './services/health.js';
 import { flowStatus } from './services/flow.js';
+import { addLead } from './services/leads.js';
 import { append, read, toCsvEU, KINDS } from './services/ingest.js';
 import { getBookings } from './services/bookings.js';
 import { getRoads } from './services/roads.js';
@@ -93,6 +94,12 @@ const route = async (req, res) => {
     const p = url.pathname, mode = url.searchParams.get('mode') || process.env.DATA_MODE || 'auto';
     try {
       if (p === '/healthz') return send(res, 200, { ok: true, uptimeS: Math.round(process.uptime()) });
+      if (p === '/kynning' && req.method === 'GET') return send(res, 200, await readFile(join(ROOT, 'kynning.html')), 'text/html; charset=utf-8');
+      if (p === '/api/lead' && req.method === 'POST') {
+        if (limited(req.socket.remoteAddress || '?')) return send(res, 429, { error: 'too many requests, please wait a minute' });
+        let data = null; try { data = await body(req, 2e4); } catch { return send(res, 400, { error: 'invalid JSON' }); }
+        try { return send(res, 200, addLead(data)); } catch (e) { return send(res, e.code || 500, { error: e.code ? e.message : 'could not save' }); }
+      }
       if ((p === '/login' || p === '/signup') && req.method === 'GET') return send(res, 200, await readFile(join(ROOT, `${p.slice(1)}.html`)), 'text/html; charset=utf-8');
       if (p === '/api/setup' && req.method === 'GET') {
         const backend = users.backend();

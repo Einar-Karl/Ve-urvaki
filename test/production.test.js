@@ -203,3 +203,25 @@ test('tour limits: validated; evaluation report counts agreement, misses and cal
   assert.equal(ev.n, 4); assert.equal(ev.agreement, 0.5); assert.equal(ev.missedCancellations, 1); assert.equal(ev.falseAlarms, 1);
   assert.equal(ev.calibration[4].n, 1); assert.equal(ev.calibration[4].observed, 1);   // 0.9 bucket: 1 of 1 cancelled
 });
+
+test('landing page and lead form are public; leads show up for admins only', async () => {
+  process.env.DASHBOARD_PASSWORD = 's3cret';
+  const basic = { Authorization: 'Basic ' + Buffer.from('arctic:s3cret').toString('base64') };
+  const json = { 'content-type': 'application/json' };
+  try {
+    await withServer(async base => {
+      const page = await fetch(`${base}/kynning`);
+      assert.equal(page.status, 200); assert.match(await page.text(), /Veðurvaki/);
+      assert.equal((await fetch(`${base}/src/shared-shot-dashboard.jpg`)).status, 200);
+      const bad = await fetch(`${base}/api/lead`, { method: 'POST', headers: json, body: JSON.stringify({ name: 'Anna', email: 'not-an-email' }) });
+      assert.equal(bad.status, 400);
+      const ok = await fetch(`${base}/api/lead`, { method: 'POST', headers: json, body: JSON.stringify({ name: 'Anna Test', email: 'anna@example.com', company: 'Test ehf.', role: 'operator', message: 'Halló' }) });
+      assert.equal(ok.status, 200);
+      assert.equal((await fetch(`${base}/api/admin/leads`)).status, 401);
+      const list = await (await fetch(`${base}/api/admin/leads`, { headers: basic })).json();
+      const lead = (list.leads || list).find(l => l.email === 'anna@example.com');
+      assert.ok(lead, 'lead stored');
+      assert.equal((await fetch(`${base}/api/admin/leads/${lead.id}`, { method: 'DELETE', headers: { ...basic, ...json } })).status, 200);
+    });
+  } finally { delete process.env.DASHBOARD_PASSWORD; }
+});

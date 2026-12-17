@@ -8,7 +8,7 @@
   "functions": {
     "api/index.js": {
       "maxDuration": 30,
-      "includeFiles": "{server/**,src/**,fixtures/**,config/**,docs/**,index.html,admin.html,guest.html,login.html,signup.html}"
+      "includeFiles": "{server/**,src/**,fixtures/**,config/**,docs/**,index.html,admin.html,guest.html,login.html,signup.html,kynning.html}"
     }
   },
   "rewrites": [
@@ -19,7 +19,7 @@
   ],
   "headers": [
     {
-      "source": "/(.*)",
+      "source": "/((?!kynning$|src/shared-).*)",
       "headers": [
         {
           "key": "X-Robots-Tag",

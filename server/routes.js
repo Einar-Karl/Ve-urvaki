@@ -8,6 +8,7 @@ import { getSettings, saveSettings } from './lib/settings.js';
 import { getPolicy, savePolicy } from './services/policy.js';
 import { createKey, listKeys, revokeKey } from './services/keys.js';
 import { checkAll } from './services/health.js';
+import { listLeads, removeLead } from './services/leads.js';
 import { loadModel, evaluate } from './services/model.js';
 import { train } from './services/train.js';
 import { read as readIngest, toCsvEU } from './services/ingest.js';
@@ -158,6 +159,11 @@ export async function adminRoutes({ req, res, p, url, send, json }) {
         return ok({ mode: messagingMode(), results: out });
       }
       if (M === 'POST' && seg[2] === 'resolve') { const b = await json(req); try { const c = await cases.resolve(seg[1], b.action, b.note, who); return ok({ id: c.id, status: c.choice?.status ?? null }); } catch (e) { return bad(send, res, 400, e.message); } }
+      return false;
+    }
+    case 'leads': {
+      if (M === 'GET' && !seg[1]) return ok(listLeads());
+      if (M === 'DELETE' && seg[1]) { removeLead(seg[1]); cases.audit(who, 'lead.erase', { id: seg[1] }); return ok(); }
       return false;
     }
     case 'outbox': return M === 'GET' ? ok(listOutbox(+url.searchParams.get('limit') || 200)) : false;

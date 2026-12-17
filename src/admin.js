@@ -321,6 +321,20 @@
   }
 
 
+  // ---------------------------------------------------------------- Áhugasamir (leads from /kynning)
+  async function leadsView() {
+    const wrap = h('div');
+    const draw = async () => { const list = await api('GET', '/leads');
+      wrap.replaceChildren(panel('Áhugasamir', `${list.length} skráningar af kynningarsíðunni (/kynning)`, h('a', { class: 'btn sm', href: '/kynning', target: '_blank', rel: 'noopener' }, 'Opna kynningarsíðu ↗'),
+        list.length ? table([{ h: 'Hvenær', f: l => dt(l.at) }, { h: 'Nafn', f: l => h('div', {}, h('b', {}, l.name), h('div', { class: 'small muted' }, [l.role, l.company].filter(Boolean).join(' · '))) },
+          { h: 'Samband', f: l => h('div', { class: 'small' }, h('a', { href: `mailto:${l.email}` }, l.email), l.phone ? h('div', {}, l.phone) : null) },
+          { h: 'Skilaboð', f: l => h('span', { class: 'small' }, l.message || '–') },
+          { h: '', f: l => h('button', { class: 'btn sm danger', onclick: guard(async () => { if (!confirm(`Eyða skráningu ${l.name}?`)) return; await api('DELETE', `/leads/${l.id}`); draw(); }) }, 'Eyða') }], list)
+          : h('div', { class: 'pb' }, h('p', { class: 'muted' }, 'Engar skráningar enn.'))));
+    };
+    await draw(); return wrap;
+  }
+
   // ---------------------------------------------------------------- Test lab (Prófun)
   // Fake Bókun bookings + fake guests, and a one-click run of the guest flow with a virtual phone,
   // so the whole rebooking process can be tried without Bókun keys and without sending real SMS.
@@ -408,7 +422,7 @@
   }
 
   // ---------------------------------------------------------------- Router
-  const ROUTES = [['overview', 'Overview', overview, '◎'], ['notifications', 'Notifications', notifications, '✉'], ['requests', 'Guest requests', requests, '☑'], ['tours', 'Tours', tours, '⛰'], ['cameras', 'Cameras', cameras, '◉'], ['guests', 'Guests', guests, '☺'], ['connections', 'Connections', connections, '⇄'], ['model', 'Model', model, '∿'], ['settings', 'Settings', settings, '⚙'], ['partners', 'Partners & API', partners, '⌘'], ['activity', 'Activity', activity, '≡'], ['testlab', 'Prófun (test)', testlab, '⚗'], ['users', 'Notendur', usersView, '♙']];
+  const ROUTES = [['overview', 'Overview', overview, '◎'], ['notifications', 'Notifications', notifications, '✉'], ['requests', 'Guest requests', requests, '☑'], ['tours', 'Tours', tours, '⛰'], ['cameras', 'Cameras', cameras, '◉'], ['guests', 'Guests', guests, '☺'], ['connections', 'Connections', connections, '⇄'], ['model', 'Model', model, '∿'], ['settings', 'Settings', settings, '⚙'], ['partners', 'Partners & API', partners, '⌘'], ['leads', 'Áhugasamir', leadsView, '✦'], ['activity', 'Activity', activity, '≡'], ['testlab', 'Prófun (test)', testlab, '⚗'], ['users', 'Notendur', usersView, '♙']];
   $('#nav').replaceChildren(...ROUTES.map(([id, label, , ico]) => h('a', { href: `#${id}`, 'data-id': id }, h('span', { 'aria-hidden': 'true' }, ico), label)));
   async function render() {
     const id = location.hash.slice(1) || 'overview', r = ROUTES.find(x => x[0] === id) || ROUTES[0];

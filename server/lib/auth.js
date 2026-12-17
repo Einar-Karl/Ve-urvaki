@@ -10,7 +10,7 @@ import { verifyKey } from '../services/keys.js';
 import { sessionUser, needsSetup } from '../services/users.js';
 
 const env = k => process.env[k];
-const PUBLIC = [/^\/healthz$/, /^\/login$/, /^\/signup$/, /^\/api\/login$/, /^\/api\/logout$/, /^\/api\/signup$/, /^\/api\/setup$/, /^\/api\/v1\/?$/, /^\/api\/v1\/openapi\.json$/, /^\/g\/[\w-]+$/, /^\/guest\.html$/, /^\/src\/guest[\w.-]*$/, /^\/src\/shared[\w.-]*$/, /^\/api\/guest\//, /^\/favicon\.ico$/];
+const PUBLIC = [/^\/healthz$/, /^\/kynning$/, /^\/api\/lead$/, /^\/login$/, /^\/signup$/, /^\/api\/login$/, /^\/api\/logout$/, /^\/api\/signup$/, /^\/api\/setup$/, /^\/api\/v1\/?$/, /^\/api\/v1\/openapi\.json$/, /^\/g\/[\w-]+$/, /^\/guest\.html$/, /^\/src\/guest[\w.-]*$/, /^\/src\/shared[\w.-]*$/, /^\/api\/guest\//, /^\/favicon\.ico$/];
 const ADMIN = [/^\/admin(\.html)?$/, /^\/src\/admin[\w.-]*$/, /^\/api\/admin\//];
 
 // ---- Login session (cookie) for browsers: the login page posts user + password, the server sets a signed,
