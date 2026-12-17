@@ -128,7 +128,7 @@ function phone(d,T){
   let p=document.getElementById("simphone");if(p)p.remove();
   const prev=lang;lang="en";const txt=messages(d.w,{next:d.next,alt:d.alt});lang=prev;
   p=document.createElement("div");p.id="simphone";p.setAttribute("aria-label","SMS");
-  p.innerHTML=`<div class="scr"><div class="from">Arctic Adventures</div><div class="bubble">${esc(txt).replace(/\n/g,"<br>")}</div>
+  p.innerHTML=`<div class="scr"><div class="from">${esc(BRAND.name)}</div><div class="bubble">${esc(txt).replace(/\n/g,"<br>")}</div>
     <div class="choices">${T.choices.map((c,i)=>`<span data-i="${i}">${c}</span>`).join("")}</div></div>`;
   document.body.appendChild(p);
 }

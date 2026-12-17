@@ -50,7 +50,7 @@ export function compose(kind, c) {
   const text = [hello, ...paras, hasCta ? `${cta}: ${link}` : null, '', t(lang, 'msg_signoff'), brand, contact].filter(x => x != null).join('\n\n').replace(/\n\n\n\n/g, '\n\n');
   const subject = t(lang, `msg_${kind}_subject`, v);
   const sms = t(lang, `msg_${kind}_sms`, v);
-  return { sms: { text: sms }, email: { subject, text, html: renderEmail({ brand, color: s.brand.color, logoUrl: s.brand.logoUrl, hello, paras, cta: hasCta ? { label: cta, url: link } : null, signoff: t(lang, 'msg_signoff'), contact }) } };
+  return { sms: { text: sms }, email: { subject, text, html: renderEmail({ brand, color: s.brand.color, logoUrl: s.brand.logoUrl && s.brand.logoUrl.startsWith('/') ? baseUrl() + s.brand.logoUrl : s.brand.logoUrl, hello, paras, cta: hasCta ? { label: cta, url: link } : null, signoff: t(lang, 'msg_signoff'), contact }) } };
 }
 
 export function renderEmail({ brand, color = '#0b5c70', logoUrl, hello, paras, cta, signoff, contact }) {

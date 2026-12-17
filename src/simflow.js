@@ -142,7 +142,7 @@ const ICONS={
 function pclock(){const t=new Date(FLOW.clock+FLOW.i*4*60e3);return `${String(t.getHours()).padStart(2,"0")}:${String(t.getMinutes()).padStart(2,"0")}`}
 function statusBar(dark){return `<div class="psb${dark?" dk":""}"><span class="pt">${pclock()}</span><span class="pi">${ICONS.signal}${ICONS.wifi}${ICONS.batt}</span></div>`}
 function screen(){
-  const T=FLOWTXT[FLOW.L],M=FLOW.msgs||{},i=FLOW.i,from=M.from||"Arctic Adventures";
+  const T=FLOWTXT[FLOW.L],M=FLOW.msgs||{},i=FLOW.i,from=M.from||BRAND.name;
   const dt=new Date(FLOW.clock),longDate=FLOW.L==="is"
     ?`${["sunnudagur","mánudagur","þriðjudagur","miðvikudagur","fimmtudagur","föstudagur","laugardagur"][dt.getDay()]} ${dt.getDate()}. ${["janúar","febrúar","mars","apríl","maí","júní","júlí","ágúst","september","október","nóvember","desember"][dt.getMonth()]}`
     :new Intl.DateTimeFormat("en-GB",{weekday:"long",day:"numeric",month:"long"}).format(dt);

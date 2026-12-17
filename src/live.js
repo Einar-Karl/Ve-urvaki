@@ -12,6 +12,10 @@ let ROADS=null;           // /api/roads: { byTour, blocked } from Vegagerðin
 let HEALTH=null;          // connector status list
 let MODEL=null;           // learned thresholds from /api/model
 let CAMERAS=[];           // /api/cameras: image cameras (relayed) and link-out pages
+// Operator brand from admin settings (a made-up demo company by default)
+let BRAND={name:"Norðurvík Ævintýri",color:"#0b5c70",logoUrl:""};
+async function loadBrand(){try{const r=await fetch("/api/brand");if(r.ok)BRAND=await r.json()}catch(e){}
+  const el=document.getElementById("brandname");if(el)el.textContent=`Rekstrarborð · ${BRAND.name}`}
 let GRID=null;            // /api/v1/grid: national wind grid for the real map
 let MAPCFG=null;          // /api/map: tile provider settings
 let TOUR_WARNINGS=[];     // problems found in config/tours.json

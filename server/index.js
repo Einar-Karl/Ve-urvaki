@@ -140,6 +140,7 @@ const route = async (req, res) => {
       if (p === '/api/model') return send(res, 200, loadModel());
       if (p === '/api/cameras') return send(res, 200, camerasPublic());
       if (p === '/api/map') return send(res, 200, mapConfig());
+      if (p === '/api/brand') { const { name, color, logoUrl } = getSettings().brand; return send(res, 200, { name, color, logoUrl }); }
       const cm = p.match(/^\/api\/cameras\/([\w-]+)\/snapshot$/);
       if (cm) {
         let img;

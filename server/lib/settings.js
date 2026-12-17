@@ -5,7 +5,8 @@ import { fileURLToPath } from 'node:url';
 
 const FILE = () => process.env.SETTINGS_FILE || fileURLToPath(new URL('../../config/settings.json', import.meta.url));
 export const DEFAULTS = {
-  brand: { name: 'Arctic Adventures', color: '#0b5c70', logoUrl: '', phone: '', email: '', website: '' },
+  // A made-up demo company, so the product can be shown to anyone without another company's name or logo.
+  brand: { name: 'Norðurvík Ævintýri', color: '#0b5c70', logoUrl: '/src/guest-brand-demo.svg', phone: '', email: 'bokanir@nordurvik.example', website: '' },
   disabledConnectors: [],
   defaultLang: 'en',
   // provider "mapbox" (default; needs MAPBOX_TOKEN, a PUBLIC pk.* token, in .env), "osm" (OpenStreetMap's servers:
