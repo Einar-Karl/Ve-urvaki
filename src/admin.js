@@ -329,6 +329,7 @@
         list.length ? table([{ h: 'Hvenær', f: l => dt(l.at) }, { h: 'Nafn', f: l => h('div', {}, h('b', {}, l.name), h('div', { class: 'small muted' }, [l.role, l.company].filter(Boolean).join(' · '))) },
           { h: 'Samband', f: l => h('div', { class: 'small' }, h('a', { href: `mailto:${l.email}` }, l.email), l.phone ? h('div', {}, l.phone) : null) },
           { h: 'Skilaboð', f: l => h('span', { class: 'small' }, l.message || '–') },
+          { h: 'Tilkynning', f: l => { const n = l.notify || {}; return h('span', { class: `small ${n.status === 'sent' ? '' : 'muted'}`, title: n.error || n.note || '' }, n.status === 'sent' ? '✓ póstur sendur' : n.status === 'failed' ? '✗ sending mistókst' : 'enginn póstur'); } },
           { h: '', f: l => h('button', { class: 'btn sm danger', onclick: guard(async () => { if (!confirm(`Eyða skráningu ${l.name}?`)) return; await api('DELETE', `/leads/${l.id}`); draw(); }) }, 'Eyða') }], list)
           : h('div', { class: 'pb' }, h('p', { class: 'muted' }, 'Engar skráningar enn.'))));
     };

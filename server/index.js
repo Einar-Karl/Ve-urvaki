@@ -98,7 +98,7 @@ const route = async (req, res) => {
       if (p === '/api/lead' && req.method === 'POST') {
         if (limited(req.socket.remoteAddress || '?')) return send(res, 429, { error: 'too many requests, please wait a minute' });
         let data = null; try { data = await body(req, 2e4); } catch { return send(res, 400, { error: 'invalid JSON' }); }
-        try { return send(res, 200, addLead(data)); } catch (e) { return send(res, e.code || 500, { error: e.code ? e.message : 'could not save' }); }
+        try { return send(res, 200, await addLead(data)); } catch (e) { return send(res, e.code || 500, { error: e.code ? e.message : 'could not save' }); }
       }
       if ((p === '/login' || p === '/signup') && req.method === 'GET') return send(res, 200, await readFile(join(ROOT, `${p.slice(1)}.html`)), 'text/html; charset=utf-8');
       if (p === '/api/setup' && req.method === 'GET') {
