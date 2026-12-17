@@ -8,7 +8,7 @@ const FILE = () => process.env.TOURS_FILE || fileURLToPath(new URL('../../config
 export const tourFile = FILE;
 
 // Must match TYPES in src/data.js.
-export const TOUR_TYPES = ['snow', 'hike', 'cave', 'snork', 'aurora', 'whale', 'jeep', 'raft', 'atv'];
+export const TOUR_TYPES = ['snow', 'hike', 'cave', 'snork', 'aurora', 'whale', 'jeep', 'raft', 'atv', 'dive', 'lava', 'horse', 'bus'];
 
 export function validateTours(tours) {
   const w = [], ids = new Set();

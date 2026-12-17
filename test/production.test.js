@@ -112,7 +112,7 @@ test('CSV import: European Excel export (semicolons, comma decimals, dd.MM.yyyy)
 
 test('tour config: shipped template is valid; validator flags real mistakes', () => {
   const { tours, warnings, demo } = readTours();
-  assert.equal(demo, true); assert.equal(tours.length, 12); assert.deepEqual(warnings, []);
+  assert.equal(demo, true); assert.equal(tours.length, 30); assert.deepEqual(warnings, []);
   assert.ok(buildSites(tours)['tour:1'] && buildSites(tours).rvk);
   const w = validateTours([{ id: 1, name: 'A', type: 'zip', lat: 'x', lon: 1, departures: ['9am'], capacity: 0 }, { id: 1, name: 'B', type: 'hike', lat: 1, lon: 1, departures: ['09:00'], capacity: 5 }]);
   assert.ok(w.some(x => /unknown type/.test(x)) && w.some(x => /lat\/lon/.test(x)) && w.some(x => /departures/.test(x)) && w.some(x => /capacity/.test(x)) && w.some(x => /duplicate/.test(x)));
@@ -132,6 +132,8 @@ test('auth: with DASHBOARD_PASSWORD everything is locked except /healthz and tok
       const noAuth = await fetch(`${base}/`);
       assert.equal(noAuth.status, 401); assert.match(noAuth.headers.get('www-authenticate'), /Basic/);
       assert.equal((await fetch(`${base}/api/tours`)).status, 401);
+      assert.equal((await fetch(`${base}/api/guest/hermun`)).status, 401);
+      assert.notEqual((await fetch(`${base}/g/hermun`, { redirect: 'manual' })).status, 200);
       assert.equal((await fetch(`${base}/`, { headers: basic('arctic', 'wrong') })).status, 401);
       assert.equal((await fetch(`${base}/`, { headers: basic('arctic', 's3cret') })).status, 200);
       const rec = { tourId: 2, departure: '2026-10-12T09:00:00Z', outcome: 'ran' };
@@ -174,7 +176,7 @@ test('server: /api/tours, /api/model and /api/bookings (none configured) respond
   clearCache();
   await withServer(async base => {
     const t = await (await fetch(`${base}/api/tours`)).json();
-    assert.equal(t.tours.length, 12); assert.deepEqual(t.warnings, []);
+    assert.equal(t.tours.length, 30); assert.deepEqual(t.warnings, []);
     assert.deepEqual((await (await fetch(`${base}/api/model`)).json()).tours, {});
     const b = await (await fetch(`${base}/api/bookings`)).json();
     assert.equal(b.mode, 'none');

@@ -32,7 +32,7 @@ const depIso=d=>new Date(START.getTime()+d.h*3600e3).toISOString();
 function applyTours(j){
   const mapped=j.tours.filter(t=>TYPES[t.type]).map(t=>({
     id:t.id,name:t.name,type:t.type,r:REG[t.region]?t.region:"rvk",ll:[t.lon,t.lat],
-    dep:(t.departures||[]).map(x=>parseInt(x,10)),dur:t.durationHours||3,cap:t.capacity||0,price:t.priceISK||0,
+    dep:(t.departures||[]).map(x=>parseInt(x,10)),dur:Math.ceil(t.durationHours||3),cap:t.capacity||0,price:t.priceISK||0,
     f0:t.limits?{...TYPES[t.type].f,...t.limits}:undefined,
     pax:DEFAULT_PAX[t.id]||[0.7,0.75,0.6].map(f=>Math.round((t.capacity||0)*f))}));
   if(!mapped.length)return;

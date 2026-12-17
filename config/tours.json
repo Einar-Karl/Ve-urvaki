@@ -1,6 +1,6 @@
 {
   "demo": true,
-  "_comment": "TEMPLATE with example tours. Replace with Arctic Adventures' real tours, then set demo to false. See docs/SETUP-ARCTIC.md step 5. Times are local Iceland time (= UTC). region is one of rvk,rnes,west,hl,south,se,north (used for the map wind field and as fallback). lat/lon are the meeting/activity point used for the forecast. marine is an offshore point for boat tours. bokunProductId links the tour to Bokun.",
+  "_comment": "DEMO catalogue: invented tours modelled on the kinds of trips Icelandic adventure operators sell (names, prices and seats are made up, not any company's real products). Replace with a real operator's tours and set demo to false. Times are local Iceland time (= UTC). region is one of rvk,rnes,west,hl,south,se,north. lat/lon is the meeting/activity point used for the forecast. bokunProductId links the tour to Bókun.",
   "tours": [
     {
       "id": 1,
@@ -93,11 +93,7 @@
       "durationHours": 3,
       "capacity": 90,
       "priceISK": 13900,
-      "bokunProductId": null,
-      "marine": {
-        "lat": 64.28,
-        "lon": -22.1
-      }
+      "bokunProductId": null
     },
     {
       "id": 7,
@@ -172,11 +168,7 @@
       "durationHours": 3,
       "capacity": 60,
       "priceISK": 14900,
-      "bokunProductId": null,
-      "marine": {
-        "lat": 66.1,
-        "lon": -17.25
-      }
+      "bokunProductId": null
     },
     {
       "id": 12,
@@ -184,7 +176,7 @@
       "type": "aurora",
       "region": "north",
       "lat": 65.62,
-      "lon": -17,
+      "lon": -17.0,
       "departures": [
         "21:00"
       ],
@@ -192,7 +184,282 @@
       "capacity": 40,
       "priceISK": 12900,
       "bokunProductId": null
+    },
+    {
+      "id": 13,
+      "name": "Jöklaganga · Skaftafell",
+      "type": "hike",
+      "region": "se",
+      "lat": 64.02,
+      "lon": -16.97,
+      "departures": [
+        "09:30",
+        "13:30"
+      ],
+      "durationHours": 3.5,
+      "capacity": 48,
+      "priceISK": 19900,
+      "bokunProductId": null
+    },
+    {
+      "id": 14,
+      "name": "Íshellir og jöklaganga · Skaftafell",
+      "type": "cave",
+      "region": "se",
+      "lat": 64.02,
+      "lon": -16.97,
+      "departures": [
+        "10:00"
+      ],
+      "durationHours": 5,
+      "capacity": 24,
+      "priceISK": 32900,
+      "bokunProductId": null
+    },
+    {
+      "id": 15,
+      "name": "Köfun í Silfru",
+      "type": "dive",
+      "region": "rvk",
+      "lat": 64.26,
+      "lon": -21.12,
+      "departures": [
+        "08:30",
+        "12:30"
+      ],
+      "durationHours": 4,
+      "capacity": 12,
+      "priceISK": 49900,
+      "bokunProductId": null
+    },
+    {
+      "id": 16,
+      "name": "Hraunhellir · Raufarhólshellir",
+      "type": "lava",
+      "region": "rnes",
+      "lat": 63.94,
+      "lon": -21.4,
+      "departures": [
+        "10:00",
+        "14:00"
+      ],
+      "durationHours": 2,
+      "capacity": 40,
+      "priceISK": 9900,
+      "bokunProductId": null
+    },
+    {
+      "id": 17,
+      "name": "Hellaskoðun · Leiðarendi",
+      "type": "lava",
+      "region": "rnes",
+      "lat": 63.98,
+      "lon": -21.83,
+      "departures": [
+        "11:00"
+      ],
+      "durationHours": 3,
+      "capacity": 16,
+      "priceISK": 14900,
+      "bokunProductId": null
+    },
+    {
+      "id": 18,
+      "name": "Hestaferð í Mosfellsdal",
+      "type": "horse",
+      "region": "rvk",
+      "lat": 64.18,
+      "lon": -21.55,
+      "departures": [
+        "10:00",
+        "14:00"
+      ],
+      "durationHours": 2.5,
+      "capacity": 30,
+      "priceISK": 15900,
+      "bokunProductId": null
+    },
+    {
+      "id": 19,
+      "name": "Silfra og hestar · samsett",
+      "type": "snork",
+      "region": "rvk",
+      "lat": 64.26,
+      "lon": -21.12,
+      "departures": [
+        "08:00"
+      ],
+      "durationHours": 8,
+      "capacity": 16,
+      "priceISK": 39900,
+      "bokunProductId": null
+    },
+    {
+      "id": 20,
+      "name": "Gullni hringurinn",
+      "type": "bus",
+      "region": "hl",
+      "lat": 64.33,
+      "lon": -20.12,
+      "departures": [
+        "08:30"
+      ],
+      "durationHours": 8,
+      "capacity": 60,
+      "priceISK": 12900,
+      "bokunProductId": null
+    },
+    {
+      "id": 21,
+      "name": "Suðurströndin og Reynisfjara",
+      "type": "bus",
+      "region": "south",
+      "lat": 63.4,
+      "lon": -19.04,
+      "departures": [
+        "08:00"
+      ],
+      "durationHours": 10,
+      "capacity": 60,
+      "priceISK": 15900,
+      "bokunProductId": null
+    },
+    {
+      "id": 22,
+      "name": "Snæfellsnes á einum degi",
+      "type": "bus",
+      "region": "west",
+      "lat": 64.83,
+      "lon": -23.5,
+      "departures": [
+        "08:30"
+      ],
+      "durationHours": 11,
+      "capacity": 40,
+      "priceISK": 17900,
+      "bokunProductId": null
+    },
+    {
+      "id": 23,
+      "name": "Jökulsárlón og íshellir · frá Reykjavík",
+      "type": "cave",
+      "region": "se",
+      "lat": 64.05,
+      "lon": -16.18,
+      "departures": [
+        "07:00"
+      ],
+      "durationHours": 14,
+      "capacity": 19,
+      "priceISK": 45900,
+      "bokunProductId": null
+    },
+    {
+      "id": 24,
+      "name": "Vélsleðar og Gullni hringurinn",
+      "type": "snow",
+      "region": "hl",
+      "lat": 64.6,
+      "lon": -20.2,
+      "departures": [
+        "08:30"
+      ],
+      "durationHours": 9,
+      "capacity": 32,
+      "priceISK": 49900,
+      "bokunProductId": null
+    },
+    {
+      "id": 25,
+      "name": "Ofurjeppi á Langjökul og íshellir",
+      "type": "jeep",
+      "region": "hl",
+      "lat": 64.62,
+      "lon": -20.3,
+      "departures": [
+        "09:00"
+      ],
+      "durationHours": 8,
+      "capacity": 18,
+      "priceISK": 42900,
+      "bokunProductId": null
+    },
+    {
+      "id": 26,
+      "name": "Lundaskoðun · Reykjavík",
+      "type": "whale",
+      "region": "rvk",
+      "lat": 64.17,
+      "lon": -22.05,
+      "departures": [
+        "10:00",
+        "15:00"
+      ],
+      "durationHours": 1.5,
+      "capacity": 60,
+      "priceISK": 8900,
+      "bokunProductId": null
+    },
+    {
+      "id": 27,
+      "name": "Flúðasigling í Austari-Jökulsá",
+      "type": "raft",
+      "region": "north",
+      "lat": 65.43,
+      "lon": -19.12,
+      "departures": [
+        "08:00"
+      ],
+      "durationHours": 8,
+      "capacity": 24,
+      "priceISK": 32900,
+      "bokunProductId": null
+    },
+    {
+      "id": 28,
+      "name": "Fjórhjól við Vík",
+      "type": "atv",
+      "region": "south",
+      "lat": 63.42,
+      "lon": -19.0,
+      "departures": [
+        "11:00",
+        "15:00"
+      ],
+      "durationHours": 1.5,
+      "capacity": 16,
+      "priceISK": 19900,
+      "bokunProductId": null
+    },
+    {
+      "id": 29,
+      "name": "Norðurljós · ofurjeppi",
+      "type": "aurora",
+      "region": "rvk",
+      "lat": 64.1,
+      "lon": -21.3,
+      "departures": [
+        "20:30"
+      ],
+      "durationHours": 4,
+      "capacity": 24,
+      "priceISK": 19900,
+      "bokunProductId": null
+    },
+    {
+      "id": 30,
+      "name": "Fjallganga · Glymur",
+      "type": "hike",
+      "region": "west",
+      "lat": 64.39,
+      "lon": -21.25,
+      "departures": [
+        "09:00"
+      ],
+      "durationHours": 5,
+      "capacity": 16,
+      "priceISK": 15900,
+      "bokunProductId": null
     }
   ]
 }
-

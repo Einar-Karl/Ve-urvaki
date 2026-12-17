@@ -47,7 +47,9 @@ export function readSession(req, now = Date.now()) {
 export const sessionCookie = (value, maxAgeS = SESSION_DAYS * 86400) =>
   `${COOKIE}=${value}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAgeS}${process.env.VERCEL || process.env.PUBLIC_BASE_URL?.startsWith('https') ? '; Secure' : ''}`;
 
-export const isPublic = p => PUBLIC.some(r => r.test(p));
+// The simulation's guest page (/g/hermun) shows a company's branding for a made-up guest, so it needs a login.
+const DEMO_GUEST = /^\/(g|api\/guest)\/hermun(\/|$)/;
+export const isPublic = p => !DEMO_GUEST.test(p) && PUBLIC.some(r => r.test(p));
 export const isAdminPath = p => ADMIN.some(r => r.test(p));
 
 function basic(req) {

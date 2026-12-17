@@ -26,6 +26,10 @@ const TYPES={
  jeep:{n:"Ofurjeppi",f:{g:[19,31],p:[4,10]}},
  raft:{n:"Flúðasigling",f:{g:[16,27],p:[4,9]}},
  atv:{n:"Fjórhjól",f:{g:[17,28],p:[3,8]}},
+ dive:{n:"Köfun",f:{g:[14,24],p:[4,10]}},
+ lava:{n:"Hraunhellir",f:{g:[22,32],p:[8,16]}},
+ horse:{n:"Hestaferð",f:{g:[15,24],p:[4,10]}},
+ bus:{n:"Skoðunarferð",f:{g:[22,33],p:[8,16]}},
 };
 const FL={g:["Vindhviður","m/s"],p:["Úrkoma","mm/klst"],c:["Skýjahula","%"],s:["Ölduhæð","m"],t:["Hiti (bráðnun)","°C"],kp:["Norðurljósavirkni (Kp, besta klst.)",""]};
 

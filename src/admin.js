@@ -121,7 +121,7 @@
   }
 
   // ---------------------------------------------------------------- Tours
-  const TYPES = { snow: 'Snowmobile', hike: 'Glacier hike', cave: 'Ice cave', snork: 'Snorkelling', aurora: 'Northern lights', whale: 'Whale watching', jeep: 'Super jeep', raft: 'Rafting', atv: 'ATV' };
+  const TYPES = { snow: 'Snowmobile', hike: 'Glacier hike', cave: 'Ice cave', snork: 'Snorkelling', aurora: 'Northern lights', whale: 'Whale watching', jeep: 'Super jeep', raft: 'Rafting', atv: 'ATV', dive: 'Diving', lava: 'Lava cave', horse: 'Horse riding', bus: 'Sightseeing' };
   const REGIONS = { rvk: 'Capital area', rnes: 'Reykjanes', west: 'Snæfellsnes', hl: 'Langjökull', south: 'South', se: 'South-east', north: 'North' };
   async function tours() {
     const wrap = h('div', { style: 'display:grid;gap:18px' });
